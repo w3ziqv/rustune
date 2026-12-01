@@ -81,8 +81,10 @@ writes, confirmations and journal limits are described in [playlists](playlists.
 Queue edits do not auto-play music. The service publishes changes through private
 IPC; it does not poll a browser or keep an idle playback refresh timer.
 
-`lyrics = false` disables anonymous LRCLIB lookup; `artwork = false` disables
-cover fetching. Both use song metadata rather than credentials.
+Lyrics lookup sends the title, artist, and any available album and duration to
+`lrclib.net` over HTTPS. Set `lyrics = false` to disable these requests.
+Set `artwork = false` to disable cover fetching. See [Privacy](../README.md#privacy)
+for how MPRIS shares song metadata on the session D-Bus.
 
 Keyboard navigation: ↑/↓ selects, Enter/→ opens/confirms, ← returns from album
 tracks, Settings or a lyrics preview to previous results; Esc does the same and

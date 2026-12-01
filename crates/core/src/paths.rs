@@ -2,7 +2,7 @@ use anyhow::{Context, Result, ensure};
 use std::{
     fs,
     io::Write,
-    os::unix::fs::{OpenOptionsExt, PermissionsExt},
+    os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
 };
 #[derive(Clone, Debug)]
@@ -42,12 +42,18 @@ impl Paths {
 }
 
 pub fn private_dir(p: &Path) -> Result<()> {
-    fs::create_dir_all(p)?;
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(p)?;
+    let metadata = fs::symlink_metadata(p)?;
     ensure!(
-        !fs::symlink_metadata(p)?.file_type().is_symlink(),
+        !metadata.file_type().is_symlink(),
         "private directory cannot be a symlink"
     );
-    fs::set_permissions(p, fs::Permissions::from_mode(0o700))?;
+    if metadata.permissions().mode() & 0o7777 != 0o700 {
+        fs::set_permissions(p, fs::Permissions::from_mode(0o700))?;
+    }
     Ok(())
 }
 

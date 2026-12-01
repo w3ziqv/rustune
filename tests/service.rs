@@ -4,7 +4,9 @@ use rustune::{
     model::Track,
 };
 use std::{
+    fs,
     io::{BufRead, BufReader},
+    os::unix::fs::PermissionsExt,
     process::{Child, Command, Stdio},
     time::Duration,
 };
@@ -15,6 +17,59 @@ impl Drop for Process {
         let _ = self.0.wait();
     }
 }
+#[tokio::test]
+async fn fresh_daemon_keeps_directories_and_socket_private_with_a_permissive_umask() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths {
+        config: dir.path().join("config/rustune"),
+        data: dir.path().join("data/rustune"),
+        cache: dir.path().join("cache/rustune"),
+        runtime: dir.path().join("run/rustune"),
+    };
+    let mut daemon = tokio::process::Command::new("sh")
+        .args(["-c", r#"umask 000; exec "$@""#, "rustune-service"])
+        .arg(env!("CARGO_BIN_EXE_rustune"))
+        .arg("daemon")
+        .env("XDG_CONFIG_HOME", dir.path().join("config"))
+        .env("XDG_DATA_HOME", dir.path().join("data"))
+        .env("XDG_CACHE_HOME", dir.path().join("cache"))
+        .env("XDG_RUNTIME_DIR", dir.path().join("run"))
+        .env(
+            "DBUS_SESSION_BUS_ADDRESS",
+            format!("unix:path={}/no-bus", dir.path().display()),
+        )
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while ipc::request(&paths, &Request::Status).await.is_err() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    for path in [&paths.config, &paths.data, &paths.cache, &paths.runtime] {
+        for component in [path.as_path(), path.parent().unwrap()] {
+            assert_eq!(
+                fs::metadata(component).unwrap().permissions().mode() & 0o777,
+                0o700
+            );
+        }
+    }
+    assert_eq!(
+        fs::metadata(paths.socket()).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    ipc::request(&paths, &Request::Shutdown).await.unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_secs(5), daemon.wait())
+            .await
+            .unwrap()
+            .unwrap()
+            .success()
+    );
+}
+
 #[tokio::test]
 async fn real_service_persists_queue_pushes_updates_and_obeys_mpris() {
     let dir = tempfile::tempdir().unwrap();

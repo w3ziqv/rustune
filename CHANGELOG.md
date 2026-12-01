@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.1
+
+- Create Rustune's private directories and service socket with owner-only permissions.
+- Check the locked Rust dependencies for known vulnerabilities in CI.
+- Document which song metadata lyrics lookup sends to LRCLIB and which
+  metadata desktop apps can read over the local D-Bus session.
+
 ## v0.6.0
 
 - Scroll lists, text and dialogs under the pointer, including across result and

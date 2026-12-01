@@ -39,7 +39,7 @@ Screenshots and their validation context are recorded in the [v0.3 screenshot re
 
 ## Installation
 
-Install the v0.6.0 release on x86_64 GNU/Linux with glibc 2.39 or newer.
+Install the v0.6.1 release on x86_64 GNU/Linux with glibc 2.39 or newer.
 The command needs Bash, curl and Python 3.
 
 ```bash
@@ -48,7 +48,7 @@ work=$(mktemp -d)
 cleanup() { rm -f -- "$work/install.py"; rmdir -- "$work"; }
 trap cleanup EXIT
 curl --disable --fail --silent --show-error --location --proto "=https" --proto-redir "=https" --connect-timeout 15 --max-time 60 --max-filesize 65536 \
-  https://raw.githubusercontent.com/w3ziqv/rustune/v0.6.0/scripts/install.py -o "$work/install.py"
+  https://raw.githubusercontent.com/w3ziqv/rustune/v0.6.1/scripts/install.py -o "$work/install.py"
 python3 "$work/install.py"'
 ```
 
@@ -99,7 +99,17 @@ short and paused seeks. SetPosition uses the queue occurrence ID in Metadata.
 
 **Settings → Equalizer** contains presets, preamp and ten frequency bands. Bypass preserves gains; requested and applied settings are distinguished. **Audio information** (`:audio`) reports decoder-provided codec, sample rate and channels. A target bitrate is labeled as reported. Source bit depth remains unknown; lossless, crossfade and gapless guarantees are unavailable.
 
-Lyrics come from LRCLIB using song metadata, without Apple credentials. Missing, instrumental and failed lookups have separate states. Coverage varies.
+Missing, instrumental and failed lyric lookups have separate states. Coverage varies.
+
+## Privacy
+
+When lyrics are enabled, Rustune sends the song title, artist, and, when
+available, album and duration to `lrclib.net` over HTTPS. These requests
+carry no Apple credentials. Set `lyrics = false` in the [configuration](docs/configuration.md)
+to disable them.
+
+Desktop controls use MPRIS, which exposes metadata for the current song to
+clients on your local D-Bus session.
 
 ## Resource usage
 

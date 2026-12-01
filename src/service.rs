@@ -21,11 +21,17 @@ use crate::{
     queue::Queue,
 };
 use anyhow::{Context, Result, ensure};
+use nix::sys::{
+    socket::{AddressFamily, Backlog, SockFlag, SockType, UnixAddr, bind, listen, socket},
+    stat::{Mode, fchmod},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     fs,
+    os::fd::AsRawFd,
     os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+    path::Path,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -1008,6 +1014,32 @@ pub fn validate_track(t: &Track) -> Result<()> {
     );
     Ok(())
 }
+fn bind_private_listener(path: &Path) -> Result<UnixListener> {
+    let address = UnixAddr::new(path)?;
+    let fd = socket(
+        AddressFamily::Unix,
+        SockType::Stream,
+        SockFlag::SOCK_CLOEXEC | SockFlag::SOCK_NONBLOCK,
+        None,
+    )?;
+    // Linux caps the pathname mode at the socket inode's mode during bind.
+    let mode = Mode::S_IRUSR | Mode::S_IWUSR;
+    fchmod(&fd, mode)?;
+    bind(fd.as_raw_fd(), &address)?;
+    let listener = (|| {
+        // A restrictive caller umask or inherited ACL can remove owner bits.
+        if fs::metadata(path)?.mode() & 0o7777 != mode.bits() {
+            fs::set_permissions(path, fs::Permissions::from_mode(mode.bits()))?;
+        }
+        listen(&fd, Backlog::MAXALLOWABLE)?;
+        Ok(UnixListener::from_std(fd.into())?)
+    })();
+    if listener.is_err() {
+        let _ = fs::remove_file(path);
+    }
+    listener
+}
+
 pub async fn run(config: Config, paths: Paths) -> Result<()> {
     run_with(
         config,
@@ -1039,8 +1071,7 @@ pub(crate) async fn run_with(
     if socket.exists() {
         fs::remove_file(&socket)?;
     }
-    let listener = UnixListener::bind(&socket)?;
-    fs::set_permissions(&socket, fs::Permissions::from_mode(0o600))?;
+    let listener = bind_private_listener(&socket)?;
     private_write(
         &paths.runtime.join("service.pid"),
         std::process::id().to_string().as_bytes(),

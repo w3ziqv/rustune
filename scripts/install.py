@@ -18,9 +18,9 @@ import sys
 import tarfile
 import tempfile
 
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 ASSET = f"rustune-v{VERSION}-x86_64-unknown-linux-gnu.tar.gz"
-SHA256 = "03e8d3e37fb62a7f4398ef4902e87d5b5557d2bdf3d6ab1a3362acac256a96d2"
+SHA256 = "51a979aefbf78f0d173b56f3d673025273381256cb19db9eb205c1628684d759"
 URL = f"https://github.com/w3ziqv/rustune/releases/download/v{VERSION}/{ASSET}"
 MIN_GLIBC = (2, 39)
 PROGRAMS = ("rustune", "rustune-audio")
