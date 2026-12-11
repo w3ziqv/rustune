@@ -1,5 +1,18 @@
 # Validation
 
+## Rustune 0.7.1
+
+The release passed 240 Rust tests and 17 installer tests using the archive
+pinned in `scripts/install.py`. Separate online checks fetched public lyrics
+and artwork. In isolated CLI sessions, removing one playback requirement at
+a time (token, CDM or helper) left the queue intact after a refused Play
+and a service restart. The tests used synthetic data. Full-song playback
+remains unverified on this version.
+
+The [idle sample](validation/2026-12-11-idle-071.json) covered the TUI and service
+for five seconds without playback. Combined memory was 14,628 KiB RSS and
+8,612 KiB PSS. CPU use was about 0.2% of one core.
+
 ## Rustune 0.7.0
 
 The Linux x86_64 build passed 234 Rust tests and 17 installer tests.

@@ -435,6 +435,7 @@ async fn a_450_track_playlist_restarts_after_budget_wait_and_uses_the_new_order(
 #[tokio::test]
 async fn reordered_page_boundary_reads_fresh_and_checks_the_original_occurrence() {
     let (_dir, mut e) = super::tests::engine();
+    e.factory = Arc::new(crate::backend::testing::Controlled::default());
     let old_first = fixture_playlist_page(1..=25, 50, true);
     let first = fixture_playlist_page((1..=24).chain([26]), 50, true);
     let second = fixture_playlist_page([25].into_iter().chain(27..=50), 50, false);
@@ -508,6 +509,7 @@ async fn reordered_page_boundary_reads_fresh_and_checks_the_original_occurrence(
 #[tokio::test]
 async fn account_rotation_rejects_queue_work_before_start_and_after_download() {
     let (_dir, mut e) = super::tests::engine();
+    e.factory = Arc::new(crate::backend::testing::Controlled::default());
     let (account_dir, catalog, http) = crate::catalog::playlist_tests::fixture(vec![
         json!({"data":[{"id":"pl"}]}),
         fixture_playlist_page([1], 1, false),
@@ -567,6 +569,7 @@ async fn account_rotation_rejects_queue_work_before_start_and_after_download() {
 #[tokio::test]
 async fn account_rotation_cancels_a_playlist_waiting_for_local_budget() {
     let (_dir, mut e) = super::tests::engine();
+    e.factory = Arc::new(crate::backend::testing::Controlled::default());
     let mut responses = vec![json!({"data":[{"id":"pl"}]})];
     responses.extend((0..19).map(|_| json!({"data":[]})));
     let (directory, catalog, http) = crate::catalog::playlist_tests::fixture(responses).await;
@@ -674,4 +677,18 @@ async fn a_confirmed_write_cannot_start_after_the_account_changes() {
             .await
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn unavailable_playlist_play_does_not_begin_a_download() {
+    let (_dir, mut e) = super::tests::engine();
+    let account = tempfile::tempdir().unwrap();
+    let paths = crate::catalog::playlist_tests::paths(account.path());
+    e.catalog = Arc::new(Catalog::with_music_origin(
+        paths,
+        "http://127.0.0.1:1".into(),
+    ));
+    let err = e.handle(play_at(&e, "blocked", 0, "1")).await.unwrap_err();
+    assert!(err.to_string().contains("Native Linux playback"));
+    assert!(e.preparing.is_none() && e.pending.is_none());
 }

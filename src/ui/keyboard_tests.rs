@@ -967,3 +967,59 @@ fn local_rotation_clears_private_rows_before_drawing_or_accepting_an_action() {
         app.account_generation = auth::token_stamp(&paths).map(auth::TokenStamp::generation);
     }
 }
+
+#[test]
+fn unavailable_audio_fits_footer_and_returns_to_search() {
+    let mut app = App::new(Config::default());
+    app.connected = true;
+    app.query = "album".into();
+    app.selected = 2;
+    app.note = crate::backend::PLAY_REFUSED.into();
+    for (width, height) in [(60, 15), (80, 24), (120, 40)] {
+        let mut term =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+        term.draw(|f| app.render(f)).unwrap();
+        let line: String = (0..width)
+            .map(|x| term.backend().buffer()[(x, height - 1)].symbol())
+            .collect();
+        assert!(
+            line.contains(":audio") && line.contains("unchanged"),
+            "{line}"
+        );
+    }
+    app.config.keybindings.insert("command".into(), ";".into());
+    assert!(app.status_message().contains(";audio"));
+    for key in ";audio".chars() {
+        press(&mut app, KeyCode::Char(key));
+    }
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.screen, Screen::AudioInfo);
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.screen, Screen::Search);
+    assert_eq!(app.query, "album");
+    assert_eq!(app.selected, 2);
+}
+
+#[test]
+fn failed_start_offers_restore_only_for_the_just_replaced_queue() {
+    let mut app = App::new(Config::default());
+    app.status = Some(
+        serde_json::from_value(serde_json::json!({
+            "playback": {}, "queue_len": 1, "current": 0, "repeat": "off",
+            "shuffle": false, "profile": "balanced", "pid": 1, "backend": "native",
+            "browser_shared": false, "uptime_secs": 0, "cache_entries": 0, "message": "",
+            "audio_error": "Audio output unavailable", "undo_available": true,
+            "queue_revision": 5, "operation": {
+                "id": "test", "phase": "committed", "loaded": 1, "skipped": [],
+                "message": "Queue saved", "committed_revision": 5, "replaced_queue": true
+            }
+        }))
+        .unwrap(),
+    );
+    assert!(app.status_message().contains(":undo"));
+    app.status.as_mut().unwrap().queue_revision += 1;
+    assert!(!app.status_message().contains(":undo"));
+    assert!(app.status_message().contains(":audio"));
+    app.status.as_mut().unwrap().config_error = Some("Config write failed".into());
+    assert_eq!(app.status_message(), "Config write failed");
+}

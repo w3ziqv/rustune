@@ -112,12 +112,21 @@ with tempfile.TemporaryDirectory(prefix='rustune-albums-queue-') as directory:
         wait(lambda: 'RUSTUNE' in text())
         os.write(master, b':queue\r')
         wait(lambda: 'QUEUE' in text() and 'Synthetic duplicate' in text())
-        os.write(master, b'\r')
-        wait(lambda: 'SONG ACTIONS' in text())
+        before = rpc('status')
         os.write(master, b'\x1b[B\r')
-        wait(lambda: rpc('status')['playback']['phase'] == 'failed')
-        wait(lambda: 'Failed:' in text())
-        report['checks'].append('keyboard Queue Play uses occurrence; async Failed is visible')
+        wait(lambda: 'SONG ACTIONS' in text() and 'Synthetic duplicate' in text())
+        os.write(master, b'\x1b[B\r')
+        wait(lambda: 'Queue unchanged' in text() and ':audio' in text())
+        after = rpc('status')
+        for field in ('queue_revision', 'current_entry_id', 'undo_available'):
+            assert after[field] == before[field], field
+        assert after['playback']['phase'] == 'stopped'
+        assert rpc('queue_page', {'offset': 0})['items'] == entries
+        os.write(master, b':audio\r')
+        wait(lambda: 'AUDIO INFORMATION' in text() and 'CDM file: missing' in text())
+        os.write(master, b'\x1b')
+        wait(lambda: 'QUEUE' in text() and 'Synthetic duplicate' in text())
+        report['checks'].append('unavailable Play preserves queue and selection; audio details return to Queue')
         # Clear retains the selected current occurrence and repeat, without starting audio.
         os.write(master, b':clear\r')
         wait(lambda: rpc('status')['queue_len'] == 1)

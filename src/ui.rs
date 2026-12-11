@@ -670,9 +670,6 @@ impl App {
                 return Ok(self.go(Screen::Queue));
             }
             "audio" => {
-                if self.screen != Screen::Settings {
-                    self.go(Screen::Settings);
-                }
                 self.go(Screen::AudioInfo);
                 return Ok(None);
             }
@@ -1673,7 +1670,7 @@ impl App {
             format!(
                 "{}{}{}",
                 if self.input == Input::Command {
-                    ":"
+                    self.command_key()
                 } else {
                     "/ "
                 },

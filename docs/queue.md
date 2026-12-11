@@ -15,6 +15,16 @@ Przy wyniku albumu Enter otwiera utwory, a widoczne w nagłówku **a — Album a
 
 Enter na utworze otwiera osobne akcje: Lyrics and cover, Append to end, Play song, Play next. Play z widoku albumu zachowuje **pełny album**, również wcześniejsze utwory, i rozpoczyna wybrany utwór. Przy shuffle off dalej gra N+1, przez granice stron i płyt. Play w wynikach wyszukiwania zastępuje kolejkę pojedynczym utworem. Menu ostrzega o zastąpieniu.
 
+Przed zastąpieniem kolejki przez Play lub wyborem wpisu do odtworzenia usługa
+sprawdza lokalne warunki startu. Po pobraniu albumu lub playlisty powtarza
+kontrolę przed zapisem. Jeśli brakuje tokenu, CDM lub zgodnego programu
+`rustune-audio`, kolejka i poprzednie Undo pozostają bez zmian. Polecenie
+`:audio` otwiera diagnostykę. Esc wraca do poprzedniego widoku.
+
+Jeśli audio zawiedzie już po zastąpieniu kolejki, użyj `:undo`, aby przywrócić
+poprzednią kolejkę. Podpowiedź znika po kolejnej zmianie kolejki. Kontrola
+lokalna nie potwierdza ważności subskrypcji ani działania modułu CDM.
+
 Queue pokazuje odrębne zaznaczenie, znacznik bieżącego wpisu, rzeczywistą kolejność nadchodzących `[next N]`, źródło/kontekst, trwały `#entry_id`, shuffle i repeat. Enter → Play uruchamia istniejące wystąpienie. Delete / Remove and advance usuwa konkretne wystąpienie; bieżący wpis przechodzi do następnego ze stanem playing/paused, a po zatrzymaniu pozostaje zatrzymany. J/K lub menu przenoszą wpis w widocznej kolejności. Przeniesienie bieżącego wpisu zachowuje jego tożsamość i audio; dalszy ciąg wynika z jego nowego miejsca. Edycja anuluje nawigację do przodu z historii, aby ręczny porządek był wiążący.
 
 `:clear` usuwa nadchodzące (i zbędną historię), zachowując bieżący wpis, pozycję, pauzę, shuffle i repeat. Po jego EOF usługa się zatrzymuje także przy repeat one/all; nowe dodanie ponownie umożliwia dalszy ciąg. `u` w Queue lub `:undo` przywraca jeden poprzedni snapshot sprzed ostatniego zastąpienia/wyczyszczenia. Audio zostaje zatrzymane; dawnej pozycji i dźwięku nie odtwarzamy. Snapshot ma maksymalnie jedną ograniczoną sesję i nie przetrwa restartu.

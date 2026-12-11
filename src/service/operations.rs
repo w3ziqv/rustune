@@ -13,6 +13,8 @@ pub struct Operation {
     pub skipped: Vec<Skipped>,
     pub message: String,
     pub committed_revision: Option<u64>,
+    #[serde(default)]
+    pub replaced_queue: bool,
 }
 pub(super) enum After {
     Keep,
@@ -174,6 +176,16 @@ impl Engine {
         self.queue_action_guarded(key, revision, action, fingerprint, None)
     }
 
+    fn require_playback_start(&self) -> Result<()> {
+        ensure!(
+            self.factory.available(&self.paths),
+            "{} {}",
+            crate::backend::PLAY_REFUSED,
+            self.factory.unavailable_reason()
+        );
+        Ok(())
+    }
+
     fn queue_action_guarded(
         &mut self,
         key: String,
@@ -194,6 +206,14 @@ impl Engine {
             self.pending.is_none(),
             "Queue write in progress; retry after it completes"
         );
+        // This is also the commit boundary for a completed album or playlist fetch.
+        // Leave the previous session and its Undo snapshot intact on refusal.
+        if matches!(
+            action,
+            QueueAction::PlayContext { .. } | QueueAction::PlayEntry { .. }
+        ) {
+            self.require_playback_start()?;
+        }
         let mut q = self.queue.clone();
         let mut undo = None;
         let mut after = After::Keep;
@@ -326,6 +346,8 @@ impl Engine {
             Ok(()) => {
                 self.queue = done.state.queue;
                 self.receipts = done.state.receipts;
+                let replaced =
+                    pending.undo.is_some() && matches!(pending.after, After::Start { .. });
                 if let Some(undo) = pending.undo.take() {
                     self.undo = Some(undo);
                 }
@@ -334,6 +356,7 @@ impl Engine {
                 {
                     op.phase = "committed".into();
                     op.committed_revision = Some(self.queue.revision);
+                    op.replaced_queue = replaced;
                     op.message = "Queue saved".into();
                 }
                 self.message = "Queue committed and saved".into();
@@ -428,6 +451,12 @@ impl Engine {
             revision == self.queue.revision,
             "Queue changed; refresh before loading album"
         );
+        if matches!(
+            action,
+            AlbumAction::Play { .. } | AlbumAction::PlayFromPosition { .. }
+        ) {
+            self.require_playback_start()?;
+        }
         let catalog = self.catalog.clone();
         let tx = self.album_tx.clone();
         let id = key.clone();

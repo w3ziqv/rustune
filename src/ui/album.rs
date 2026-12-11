@@ -169,12 +169,16 @@ impl App {
         };
         ipc::queue_action(self.revision(), action)
     }
+    pub(super) fn command_key(&self) -> &str {
+        self.config
+            .keybindings
+            .get("command")
+            .map_or(":", String::as_str)
+    }
+
     pub(super) fn status_message(&self) -> String {
         if !self.connected {
             return "Service disconnected; reconnecting…".into();
-        }
-        if let Some(error) = self.status.as_ref().and_then(|s| s.audio_error.as_ref()) {
-            return format!("Failed: {error} · Play retries audio");
         }
         if let Some(error) = self.status.as_ref().and_then(|s| s.config_error.as_ref()) {
             return error.clone();
@@ -196,7 +200,32 @@ impl App {
                 }
             );
         }
-        if let Some(op) = self.status.as_ref().and_then(|s| s.operation.as_ref()) {
+        let command = self.command_key();
+        let status = self.status.as_ref();
+        let operation = status.and_then(|s| s.operation.as_ref());
+        if self.note.starts_with(crate::backend::PLAY_REFUSED)
+            || operation.is_some_and(|op| {
+                op.phase == "failed" && op.message.starts_with(crate::backend::PLAY_REFUSED)
+            })
+        {
+            return format!("Playback unavailable · {command}audio · Queue unchanged");
+        }
+        if let Some(s) = status
+            && let Some(error) = &s.audio_error
+        {
+            if s.undo_available
+                && operation.is_some_and(|op| {
+                    op.replaced_queue && op.committed_revision == Some(s.queue_revision)
+                })
+            {
+                return format!("Failed: queue replaced · {command}undo Restore · {command}audio");
+            }
+            if error == crate::backend::NATIVE_UNAVAILABLE {
+                return format!("Failed: Native Linux playback unavailable · {command}audio");
+            }
+            return format!("Failed: {command}audio Details · {error}");
+        }
+        if let Some(op) = operation {
             if matches!(
                 op.phase.as_str(),
                 "preparing" | "saving" | "failed" | "cancelled"

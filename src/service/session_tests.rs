@@ -45,8 +45,10 @@ async fn failed_disk_commit_leaves_session_untouched_and_retry_is_idempotent() {
 #[tokio::test]
 async fn queue_commit_and_audio_failure_are_distinct_and_undo_restores_without_autoplay() {
     let (_dir, mut e) = super::tests::engine();
-    commit(
-        &mut e,
+    // A real start can still fail after validation and a successful disk write.
+    e.factory = Arc::new(crate::backend::testing::Controlled::default());
+    e.handle(queue_action(
+        e.queue.revision,
         QueueAction::PlayContext {
             tracks: vec![Track {
                 id: "42".into(),
@@ -57,9 +59,13 @@ async fn queue_commit_and_audio_failure_are_distinct_and_undo_restores_without_a
             start: 0,
             shuffle: false,
         },
-    )
+    ))
     .await
     .unwrap();
+    let done = e.disk_events.recv().await.unwrap();
+    e.factory = Arc::new(NativeFactory::default());
+    e.disk_complete(done).await;
+    assert!(e.operation.as_ref().unwrap().replaced_queue);
     assert_eq!(e.queue.tracks.len(), 1);
     assert_eq!(e.playback.phase, PlaybackPhase::Failed);
     assert!(!e.playback.playing);
@@ -959,4 +965,86 @@ async fn stop_during_album_preparation_cancels_a_deferred_play() {
     http.await.unwrap();
     assert_eq!(e.operation.as_ref().unwrap().phase, "cancelled");
     assert!(e.preparing.is_none() && e.audio.is_none());
+}
+
+#[tokio::test]
+async fn unavailable_play_preserves_saved_queue_selection_and_undo() {
+    let (_dir, mut e) = super::tests::engine();
+    commit(&mut e, QueueAction::ClearUpcoming).await.unwrap();
+    let song = Track {
+        id: "42".into(),
+        kind: "songs".into(),
+        ..Default::default()
+    };
+    commit(
+        &mut e,
+        QueueAction::PlayNext {
+            tracks: vec![song.clone()],
+            context: QueueContext::single(),
+        },
+    )
+    .await
+    .unwrap();
+    let original = serde_json::to_value(&e.queue).unwrap();
+    let undo = serde_json::to_value(&e.undo).unwrap();
+    let mut album = album_request(&e, "blocked");
+    if let Request::Album { action, .. } = &mut album {
+        *action = crate::ipc::AlbumAction::Play {
+            start_song: None,
+            shuffle: true,
+        };
+    }
+    for request in [
+        queue_action(
+            e.queue.revision,
+            QueueAction::PlayEntry {
+                entry_id: e.queue.tracks[1].entry_id,
+            },
+        ),
+        queue_action(
+            e.queue.revision,
+            QueueAction::PlayContext {
+                tracks: vec![song],
+                context: QueueContext::single(),
+                start: 0,
+                shuffle: false,
+            },
+        ),
+        album,
+    ] {
+        let err = e.handle(request).await.unwrap_err();
+        assert!(err.to_string().contains("Native Linux playback"));
+        assert!(e.preparing.is_none() && e.pending.is_none());
+        assert_eq!(serde_json::to_value(&e.queue).unwrap(), original);
+        assert_eq!(serde_json::to_value(&e.undo).unwrap(), undo);
+    }
+    let restored = Engine::new(e.config.clone(), e.paths.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&restored.queue).unwrap(), original);
+}
+
+#[tokio::test]
+async fn unavailable_after_album_fetch_rejects_replacement_before_save() {
+    let (_dir, mut e) = super::tests::engine();
+    e.factory = Arc::new(crate::backend::testing::Controlled::default());
+    let (release, started, http) = delayed_album(&mut e).await;
+    let mut req = album_request(&e, "lost-audio");
+    if let Request::Album { action, .. } = &mut req {
+        *action = crate::ipc::AlbumAction::Play {
+            start_song: None,
+            shuffle: false,
+        };
+    }
+    e.handle(req).await.unwrap();
+    started.await.unwrap();
+    e.factory = Arc::new(NativeFactory::default());
+    release.send(()).unwrap();
+    http.await.unwrap();
+    while e.preparing.is_some() {
+        let ev = e.album_events.recv().await.unwrap();
+        e.album_event(ev).await;
+    }
+    assert!(e.pending.is_none());
+    let op = e.operation.unwrap();
+    assert_eq!(op.phase, "failed");
+    assert!(op.message.contains("Native Linux playback"));
 }

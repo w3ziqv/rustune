@@ -646,6 +646,20 @@ impl App {
             actions,
         );
         scroll::indicator(f, actions, menu.selected, menu.labels().len() - 1, p);
-        f.render_widget(Paragraph::new("↑/↓ or wheel · Enter confirm · Esc back\nPlay uses your saved token and the native CDM"),hint);
+        let playback = if self.status.as_ref().is_some_and(|s| !s.start_available) {
+            format!(
+                "Playback unavailable · Esc then {}audio",
+                self.command_key()
+            )
+        } else {
+            "Play uses your saved token and the native CDM".into()
+        };
+        f.render_widget(
+            Paragraph::new(vec![
+                Line::from("↑/↓ or wheel · Enter confirm · Esc back"),
+                Line::from(playback),
+            ]),
+            hint,
+        );
     }
 }

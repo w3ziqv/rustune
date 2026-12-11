@@ -39,7 +39,7 @@ Screenshots and their validation context are recorded in the [v0.3 screenshot re
 
 ## Installation
 
-Install the v0.7.0 release on x86_64 GNU/Linux with glibc 2.39 or newer.
+Install the v0.7.1 release on x86_64 GNU/Linux with glibc 2.39 or newer.
 The command needs Bash, curl and Python 3.
 
 ```bash
@@ -48,7 +48,7 @@ work=$(mktemp -d)
 cleanup() { rm -f -- "$work/install.py"; rmdir -- "$work"; }
 trap cleanup EXIT
 curl --disable --fail --silent --show-error --location --proto "=https" --proto-redir "=https" --connect-timeout 15 --max-time 60 --max-filesize 65536 \
-  https://raw.githubusercontent.com/w3ziqv/rustune/v0.7.0/scripts/install.py -o "$work/install.py"
+  https://raw.githubusercontent.com/w3ziqv/rustune/v0.7.1/scripts/install.py -o "$work/install.py"
 python3 "$work/install.py"'
 ```
 

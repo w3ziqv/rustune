@@ -136,18 +136,19 @@ async fn main() -> Result<()> {
     let command = match cli.command {
         Some(Commands::Now { json, watch }) => return now::run(&paths, json, watch).await,
         Some(Commands::Doctor { json }) => return doctor(&paths, json).await,
+        Some(Commands::Logout) => {
+            rustune::auth::remove_user_token(&paths)?;
+            println!(
+                "Local Music User Token removed. Apple account authorization was not changed."
+            );
+            return Ok(());
+        }
         other => other,
     };
     let config = Config::load(&paths)?;
     match command {
         Some(Commands::AudioWorker) => rustune::backend::worker::run(&paths).await?,
         Some(Commands::Login) => rustune::auth::prompt_login(&paths)?,
-        Some(Commands::Logout) => {
-            rustune::auth::remove_user_token(&paths)?;
-            println!(
-                "Local Music User Token removed. Apple account authorization was not changed."
-            );
-        }
         Some(Commands::Stats { seconds }) => {
             anyhow::ensure!((1..=60).contains(&seconds), "seconds must be 1..60");
             println!(

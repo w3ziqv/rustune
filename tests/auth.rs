@@ -78,3 +78,32 @@ fn cli_login_prompts_without_echo_and_cancellation_preserves_the_token() {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+#[test]
+fn logout_ignores_invalid_preferences_without_touching_other_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let config = root.join("rustune");
+    std::fs::create_dir(&config).unwrap();
+    let settings = config.join("config.toml");
+    let token = config.join("music-user-token");
+    let queue = config.join("state.json");
+    std::fs::write(&settings, "theme = [").unwrap();
+    std::fs::write(&queue, "unchanged").unwrap();
+    std::fs::write(&token, "synthetic-only").unwrap();
+    for _ in 0..2 {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_rustune"))
+            .env("HOME", root)
+            .env("XDG_CONFIG_HOME", root)
+            .env("XDG_DATA_HOME", root)
+            .env("XDG_RUNTIME_DIR", root)
+            .arg("logout")
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        assert!(!token.exists());
+        assert!(!config.join("service.sock").exists());
+        assert_eq!(std::fs::read_to_string(&settings).unwrap(), "theme = [");
+        assert_eq!(std::fs::read_to_string(&queue).unwrap(), "unchanged");
+    }
+}

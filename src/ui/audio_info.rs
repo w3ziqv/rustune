@@ -16,6 +16,11 @@ fn body(app: &App) -> Vec<String> {
     } else {
         vec!["Checking local playback setup…".into()]
     };
+    if let Some(error) = app.status.as_ref().and_then(|s| s.audio_error.as_ref())
+        && error != crate::backend::NATIVE_UNAVAILABLE
+    {
+        lines.insert(0, format!("Playback failed: {error}"));
+    }
     lines.push(String::new());
     lines
         .push("The backend selects quality. Manual selection and lossless are unavailable.".into());

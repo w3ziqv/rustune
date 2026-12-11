@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.7.1
+
+- Keep the current queue, selection and Undo history when local playback
+  requirements are missing. Check again after loading an album or playlist.
+  Append and Play next still work without starting audio.
+- Show a short playback error with a shortcut to audio diagnostics. Esc returns
+  to the previous view. If audio fails after a queue replacement, the footer
+  offers Undo while that replacement is still the latest queue change.
+- Allow `rustune logout` to remove the local token even when `config.toml`
+  cannot be parsed.
+
 ## v0.7.0
 
 - Run `rustune now` to see the current song and playback state in another terminal.
