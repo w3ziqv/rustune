@@ -1,46 +1,24 @@
 <div align="center">
 
-# Rustune
+# Rustune · Apple Music for Linux
 
-**Apple Music, in your terminal.**
+A native terminal player built with Rust and Ratatui.
 
-A native Linux player written in Rust. Graphite panels, one accent, and a small set of views that stay out of the way of your music.
+[Install](#installation) · [Set up playback](#playback) · [Keys](#keys) · [Settings](#settings) · [Changelog](CHANGELOG.md)
 
-[Install](#installation) · [Screenshots](#screenshots) · [Settings](docs/configuration.md) · [Keys](#keys) · [Resource usage](#resource-usage) · [Changelog](CHANGELOG.md)
+<img src="docs/screenshots/rustune-readme.gif" width="576" alt="M83’s Midnight City keeps playing as the user searches for Pink Floyd’s The Wall, moves from track 25 to 26 with Page Down, and queues Outside the Wall.">
+
+[**v0.7.1 prerelease**](https://github.com/w3ziqv/rustune/releases/tag/v0.7.1) · [Static screenshots](#screenshots) · [MIT license](LICENSE)
 
 </div>
 
-## Features
+**Browse without signing in.** Search the Apple Music catalog by song, album or artist and build a queue from the results.
 
-- **Native playback.** A separate audio helper handles the local CDM, AAC decoding and ALSA/PipeWire output. No browser process or Music Assistant runtime.
-- **Find your music.** Search songs, albums and artists, open complete albums, and browse your library and playlists. Search is the starting view.
-- **A useful queue.** Play next, append, reorder, remove, shuffle, repeat and undo. Duplicate songs retain distinct queue identities; saved queues do not start playing by themselves.
-- **Lyrics on their own.** Open a dedicated Lyrics view, follow the current verse or scroll at your own pace. Preview another song's lyrics without interrupting playback.
-- **Your choice of cover.** Keep the pixelated terminal look or switch to a regular image in a compatible Kitty/iTerm2 terminal. One setting applies everywhere. Unsupported terminals explain the limitation; they do not silently substitute pixels.
-- **Settings that do something.** Themes, artwork, lyrics, resource profiles, local token storage and a real ten-band equalizer. Audio information describes the actual backend; unavailable quality modes are not pretend controls.
-- **Keyboard and mouse.** Scroll the panel under the pointer. Click a song to open Song Actions and scroll over the menu to choose an option. Scroll over the exposed song list to close the menu and move the list in one step. The selection stays put. If it scrolls out of view, press Enter to bring it back, then Enter again for actions. Set `mouse = false` in the config to disable mouse input. Help shows your current bindings.
-- **Bounded background work.** Lazy artwork, one source image and one rendered cover, cached lyric wrapping, bounded result pages and redraws when visible state changes.
-
-Rustune is experimental. A saved token means **saved locally**, not authenticated. Playback requires an active Apple Music subscription, accepted user credentials and a compatible proprietary CDM installed privately. A Music User Token alone is not a playback engine.
-
-## Screenshots
-
-![Now Playing with a smooth cover in Kitty](docs/screenshots/smooth-now-playing.png)
-
-![Search in a live Kitty terminal](docs/screenshots/search.png)
-
-<details><summary>Settings</summary>
-
-![Settings during native playback](docs/screenshots/settings.png)
-
-</details>
-
-Screenshots and their validation context are recorded in the [v0.3 screenshot report](docs/validation/2026-11-15-clean-tui.md). The layout is inspired by [Yami](https://github.com/Trendorin/yami); Rustune remains a terminal application.
+**Play music natively.** Rustune uses a separate audio helper for AAC decoding and ALSA or PipeWire output. Playback requires an active Apple Music subscription, a valid Music User Token and a compatible Widevine CDM. No browser process is needed.
 
 ## Installation
 
-Install the v0.7.1 release on x86_64 GNU/Linux with glibc 2.39 or newer.
-The command needs Bash, curl and Python 3.
+The prebuilt release supports **x86_64 Linux with glibc 2.39 or newer**. Run the installer as your regular user with Bash, curl and Python 3.9+. To upgrade, quit Rustune and stop any running service with `rustune ctl shutdown`.
 
 ```bash
 bash -c 'set -eu
@@ -52,92 +30,127 @@ curl --disable --fail --silent --show-error --location --proto "=https" --proto-
 python3 "$work/install.py"'
 ```
 
-The installer verifies the release archive and installs both executables in
-`~/.local/bin`. Run `~/.local/bin/rustune doctor` to check the installed pair.
-For runtime dependencies, manual-install migration and builds from source, see
-the [installation guide](docs/installation.md). Source builds use a separate
-prefix so they can coexist with the managed pair.
+The [installer](scripts/install.py) checks the archive’s SHA-256 digest and installs `rustune` and `rustune-audio` together in `~/.local/bin`. For dependencies, migration or a source build, see the [installation guide](docs/installation.md).
 
-Place your compatible signed CDM at `~/.cache/rustune/drm/libwidevinecdm.so`, with directory mode `0700` and file mode `0600`. It is not redistributed. Enter your own Media User Token through the masked local prompt. Public application authorization is retrieved anonymously from Apple and cached privately; no signed-in browser session is read.
+```sh
+~/.local/bin/rustune
+```
 
-Upgrades preserve existing explicit theme preferences, credentials and queue data. New installations use Graphite. See [configuration](docs/configuration.md) for artwork migration and XDG paths.
+**Try the demo yourself.** Press <kbd>/</kbd> and then <kbd>Tab</kbd> to search albums. Type `The Wall`, open the Pink Floyd album and press <kbd>PgDn</kbd> to reach track 26 on the Balanced profile. Press <kbd>Enter</kbd>, choose **Append to end**, then press <kbd>4</kbd> to see the queue.
+
+The demo shows live playback in Xfce Terminal using the v0.7.1 interface. The audio helper was built with proxy support for the recording environment.
+
+## Playback
+
+1. Place your compatible, signed `libwidevinecdm.so` in `~/.cache/rustune/drm/` (directory mode `0700`, file mode `0600`). The proprietary CDM is distributed separately.
+2. Run `~/.local/bin/rustune login` and enter your Music User Token at the masked prompt. You can also press <kbd>L</kbd> in the app.
+3. Run `~/.local/bin/rustune doctor` to check the local setup. Open Rustune, select a song, press <kbd>Enter</kbd> and choose **Play song** to replace the current queue.
+
+**If playback fails**, type `:audio` to inspect the helper and CDM checks. Saving a token only confirms local storage. Apple checks authorization when you request playback. If a local requirement is missing, v0.7.1 keeps your queue and selection intact.
 
 ## Keys
 
-| Key | Action |
-|---|---|
-| `1`–`7` | Search, Library, Playlists, Queue, Now Playing, Lyrics, Settings |
-| `/` | Edit a search; Tab/F2 changes category while typing |
-| ↑ / ↓, `j` / `k` | Move through the focused list or scroll lyrics |
-| Enter / → | Open a result or action; confirm a setting |
-| Esc / ← | Return to the previous view, then navigation |
-| Tab | Switch navigation/content/player focus |
-| Space, `n`, `p` | Play/pause, next, previous |
-| `+`, `-`, `m` | Volume up/down, mute |
-| Alt-← / Alt-→ | Seek when supported by the active backend |
-| `l`, `f`, `R` | Preview lyrics, follow current verse, reload lyrics/retry a failed page |
-| `e`, `,`, `?` | Equalizer in Settings, Settings, Help |
-| `L` / `:login` | Save a token with masked feedback |
-| PgUp / PgDn | Change result or queue page |
-| `J` / `K`, Delete | Move/remove a queue occurrence |
-| `u` / `:undo` | Undo the last supported queue replacement/clear |
-| `q`, Ctrl-C | Quit |
+Press <kbd>?</kbd> for your current bindings. Use the number keys to switch views.
 
-These are defaults; Help reflects remapped keys. Numeric destinations changed from earlier versions: Queue is now `4`, Now Playing `5`, and Lyrics `6`. Playlist account writes still require explicit actions and confirmation: see [playlist controls](docs/playlists.md).
+<kbd>1</kbd> Search · <kbd>2</kbd> Library · <kbd>3</kbd> Playlists · <kbd>4</kbd> Queue · <kbd>5</kbd> Now Playing · <kbd>6</kbd> Lyrics · <kbd>7</kbd> Settings
+
+| Action | Keys |
+|---|---|
+| Start a search | `/` |
+| Change search category while typing | `Tab` or `F2` |
+| Move up or down | `↑` `↓` or `k` `j` |
+| Change pages | `PgUp` `PgDn` |
+| Open or confirm | `Enter` or `→` |
+| Go back | `Esc` or `←` |
+| Cycle focus | `Tab` |
+| Play or pause | `Space` |
+| Next or previous track | `n` or `p` |
+| Seek backward or forward | `Alt+←` or `Alt+→` |
+| Adjust volume or mute | `+` `-` or `m` |
+| Move a queued track | `J` `K` |
+| Remove a queued track | `Delete` |
+| Undo replacing or clearing the queue | `u` |
+| Preview lyrics, follow the verse or retry | `l`, `f` or `R` |
+| Open equalizer or settings | `e` or `,` |
+| Quit | `q` or `Ctrl+C` |
+
+<details>
+<summary>Queue, playlists and mouse controls</summary>
+
+**Play next** inserts a track after the current song and any earlier Play next requests. **Append to end** adds it at the back. Duplicate tracks stay independent, so you can move or delete one copy. Restoring a saved queue leaves playback stopped.
+
+Press `a` for actions on an entire album or playlist. Library and playlist access require Apple authorization. The interface asks for confirmation before writing to your Apple Music account. See [playlist controls](docs/playlists.md) and [queue details](docs/queue.md).
+
+Scroll the panel under the pointer. Click a song to open its actions, then scroll inside the menu to choose an option. Scrolling over the exposed list closes the menu and moves the list without changing the selection. If the selection is off screen, press Enter to bring it back, then Enter again to open its actions. Set `mouse = false` to disable mouse input.
+
+</details>
+
+## Screenshots
+
+<details>
+<summary>Now Playing with smooth artwork, Search and Settings</summary>
+
+![Now Playing with a smooth cover in Kitty](docs/screenshots/smooth-now-playing.png)
+
+![Search in a live Kitty terminal](docs/screenshots/search.png)
+
+![Settings during native playback](docs/screenshots/settings.png)
+
+These screenshots come from the [v0.3 interface report](docs/validation/2026-11-15-clean-tui.md). The layout takes inspiration from [Yami](https://github.com/Trendorin/yami).
+
+</details>
+
+## Settings
+
+Open Settings with `7`. New installs use Graphite. Upgrades preserve explicit theme choices, credentials and queue data.
+
+- **Artwork** uses terminal half blocks by default. Turn off **Pixelated artwork** for regular images in a compatible Kitty or iTerm2 terminal with detected cell geometry. Turn off **Show artwork** to skip cover downloads. The Minimal profile disables it.
+- **Lyrics** follow the current verse when timing is available. You can scroll manually or preview another song without interrupting playback. [Lyrics lookup](docs/lyrics.md) distinguishes instrumental tracks, missing lyrics and failed requests.
+- **Equalizer** offers ten bands, a preamp and presets. Bypass keeps your gains. **Audio information** reports codec, sample rate and channel count from the decoder. A target bitrate does not establish source quality. Source bit depth is unknown, and Rustune makes no lossless or gapless playback guarantee.
+
+See [configuration](docs/configuration.md) for themes, key remapping, resource profiles, artwork protocols and XDG paths.
 
 ## Now playing in a terminal
 
-With Rustune running, type `rustune now` in another terminal. A paused track
-looks like `Paused: Björk - Jóga`. An empty player prints `Stopped`.
+With Rustune running, try these commands in another terminal. They assume `~/.local/bin` is on your `PATH`.
 
-Use `rustune now --watch` for a status bar. It prints the current line right
-away, then updates when the playback state, queue entry or track details
-change. Two copies of the same song get separate updates. The playback clock
-can tick without printing another line.
+```sh
+rustune now                 # Print the current song once
+rustune now --watch         # Follow changes for a status bar
+rustune now --json --watch  # Emit one JSON object per update
+```
 
-For scripts, `rustune now --json` prints one object. Combine both flags for
-one JSON object per update.
+A paused track looks like `Paused: Björk - Jóga`. An empty player prints `Stopped`. Use `rustune now --json` for a single snapshot.
 
 ```json
 {"phase":"paused","entry_id":42,"artist":"Björk","title":"Jóga","album":"Homogenic"}
 ```
 
-The phase is `stopped`, `preparing`, `playing`, `paused`, `ended` or `failed`.
-The entry ID and track fields can be `null`. A stopped player can still have
-a selected song. Use `rustune status` for position and duration.
+<details>
+<summary>Update behavior and desktop playback controls</summary>
 
-`now` never starts the service. It exits with an error if the service is
-unavailable or the subscription breaks.
+`--watch` prints immediately, then updates on changes to playback state, queue entry or track details. Two copies of a song get separate updates. Clock ticks alone do not produce new lines.
 
-## Desktop playback controls
+The phase is `stopped`, `preparing`, `playing`, `paused`, `ended` or `failed`. Entry IDs and track fields can be `null`. A stopped player can still have a selected track. Use `rustune status` for position and duration. The `now` command never starts the service and exits with an error if its connection is unavailable or breaks.
 
-MPRIS Stop releases the audio helper. Play restarts the selected song at zero.
-Next and Previous keep the player paused or stopped when changing songs.
-In the TUI, Previous still restarts the current song after three seconds.
-MPRIS Seeked reports the position confirmed by the active helper, including
-short and paused seeks. SetPosition uses the queue occurrence ID in Metadata.
+### Desktop playback controls
 
-## Settings
+MPRIS Stop releases the audio helper. Play restarts the selected song at zero. Next and Previous preserve paused or stopped state. In the terminal, Previous restarts the current song after three seconds. MPRIS Seeked reports the position confirmed by the helper. SetPosition uses the queue entry ID in Metadata.
 
-**Settings → Pixelated artwork** switches between halfblocks and regular images. **Show artwork** disables images entirely. Minimal mode also disables cover loading. Regular images require a supported terminal protocol and detected cell geometry; Sixel and unverified multiplexer passthrough are unavailable.
-
-**Settings → Equalizer** contains presets, preamp and ten frequency bands. Bypass preserves gains; requested and applied settings are distinguished. **Audio information** (`:audio`) reports decoder-provided codec, sample rate and channels. A target bitrate is labeled as reported. Source bit depth remains unknown; lossless, crossfade and gapless guarantees are unavailable.
-
-Missing, instrumental and failed lyric lookups have separate states. Coverage varies.
+</details>
 
 ## Privacy
 
-When lyrics are enabled, Rustune sends the song title, artist, and, when
-available, album and duration to `lrclib.net` over HTTPS. These requests
-carry no Apple credentials. Set `lyrics = false` in the [configuration](docs/configuration.md)
-to disable them.
-
-Desktop controls use MPRIS, which exposes metadata for the current song to
-clients on your local D-Bus session.
+- Rustune fetches public application authorization anonymously from Apple. It stores your Music User Token privately on this machine. Use `rustune logout` to remove the local copy. Never share credentials, private caches or the CDM.
+- Lyrics lookup sends the title, artist and available album and duration to `lrclib.net` over HTTPS without Apple credentials. Set `lyrics = false` in your [configuration](docs/configuration.md) to disable it.
+- MPRIS exposes current song metadata to applications on your local D-Bus session.
 
 ## Resource usage
 
-Measurements include the TUI, service and audio/CDM helper; the terminal renderer is accounted for separately when testing regular images. RSS counts shared mappings more than once; PSS is the primary physical-memory comparison.
+<details>
+<summary>Memory measurements on the Balanced profile</summary>
+
+These figures include the terminal UI, service and audio helper. Proportional set size (PSS) divides shared memory among the processes that use it. The terminal renderer is measured separately for regular images.
 
 | Balanced profile, three runs | Pre-redesign mean PSS | v0.3 mean PSS |
 |---|---:|---:|
@@ -147,17 +160,19 @@ Measurements include the TUI, service and audio/CDM helper; the terminal rendere
 
 Regular images in Kitty averaged 136.37 MiB native PSS on this machine. The terminal process adds its own memory cost.
 
-See the [v0.3 before/after measurements](docs/validation/2026-11-15-clean-tui.md) and [methodology and historical results](docs/benchmarking.md). Measurements are observations on one machine, not a promised memory ceiling. An idle TUI figure does not describe active DRM playback.
+See the [v0.3 before/after measurements](docs/validation/2026-11-15-clean-tui.md) and [methodology and historical results](docs/benchmarking.md). These figures describe one test machine. Measure active playback separately from idle memory use.
+
+</details>
 
 ## Development
+
+Follow the [build instructions](docs/installation.md#build-from-source) for the Rust toolchain, native dependencies and FFmpeg. With FFmpeg 9 development libraries available through `pkg-config`, run the local checks below.
 
 ```sh
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
 cargo test
-cargo build --release
+cargo build --release --workspace
 ```
 
 Unit tests, public network tests, PTY checks and subscribed live playback are reported separately. See [validation](docs/validation.md), [architecture](docs/architecture.md) and [contributing](CONTRIBUTING.md).
-
-MIT licensed. Credentials, private caches and the proprietary CDM stay local.
