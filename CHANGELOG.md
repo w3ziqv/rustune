@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.7.0
+
+- Run `rustune now` to see the current song and playback state in another terminal.
+- Add `--watch` to follow changes over one local connection. Use `--json` with
+  either mode to read the phase, queue entry ID, artist, title and album.
+- Update `serde_json` to 1.0.157 to fix three security issues in JSON parsing.
+- Let the installer proceed when a Rustune process has exited but its parent
+  has yet to collect its exit status. A running player still blocks the upgrade.
+
 ## v0.6.1
 
 - Create Rustune's private directories and service socket with owner-only permissions.

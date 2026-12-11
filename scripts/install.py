@@ -18,9 +18,9 @@ import sys
 import tarfile
 import tempfile
 
-VERSION = "0.6.1"
+VERSION = "0.7.0"
 ASSET = f"rustune-v{VERSION}-x86_64-unknown-linux-gnu.tar.gz"
-SHA256 = "51a979aefbf78f0d173b56f3d673025273381256cb19db9eb205c1628684d759"
+SHA256 = "7aa5a4c0c7696f2d4a9ea9f79f9a285c0d295390b50dcac4dfb1657e08682673"
 URL = f"https://github.com/w3ziqv/rustune/releases/download/v{VERSION}/{ASSET}"
 MIN_GLIBC = (2, 39)
 PROGRAMS = ("rustune", "rustune-audio")
@@ -141,6 +141,10 @@ def ensure_inactive():
                 exe = os.readlink(process / "exe").removesuffix(" (deleted)")
                 if Path(exe).name not in PROGRAMS:
                     continue
+            # A zombie has already exited. Its parent may not have reaped it yet.
+            # The command name inside parentheses can itself contain ')'.
+            if (process / "stat").read_bytes().rpartition(b") ")[2].startswith(b"Z "):
+                continue
         except (FileNotFoundError, ProcessLookupError, PermissionError, UnicodeError):
             continue
         raise InstallError(

@@ -39,7 +39,7 @@ Screenshots and their validation context are recorded in the [v0.3 screenshot re
 
 ## Installation
 
-Install the v0.6.1 release on x86_64 GNU/Linux with glibc 2.39 or newer.
+Install the v0.7.0 release on x86_64 GNU/Linux with glibc 2.39 or newer.
 The command needs Bash, curl and Python 3.
 
 ```bash
@@ -48,7 +48,7 @@ work=$(mktemp -d)
 cleanup() { rm -f -- "$work/install.py"; rmdir -- "$work"; }
 trap cleanup EXIT
 curl --disable --fail --silent --show-error --location --proto "=https" --proto-redir "=https" --connect-timeout 15 --max-time 60 --max-filesize 65536 \
-  https://raw.githubusercontent.com/w3ziqv/rustune/v0.6.1/scripts/install.py -o "$work/install.py"
+  https://raw.githubusercontent.com/w3ziqv/rustune/v0.7.0/scripts/install.py -o "$work/install.py"
 python3 "$work/install.py"'
 ```
 
@@ -84,6 +84,30 @@ Upgrades preserve existing explicit theme preferences, credentials and queue dat
 | `q`, Ctrl-C | Quit |
 
 These are defaults; Help reflects remapped keys. Numeric destinations changed from earlier versions: Queue is now `4`, Now Playing `5`, and Lyrics `6`. Playlist account writes still require explicit actions and confirmation: see [playlist controls](docs/playlists.md).
+
+## Now playing in a terminal
+
+With Rustune running, type `rustune now` in another terminal. A paused track
+looks like `Paused: Björk - Jóga`. An empty player prints `Stopped`.
+
+Use `rustune now --watch` for a status bar. It prints the current line right
+away, then updates when the playback state, queue entry or track details
+change. Two copies of the same song get separate updates. The playback clock
+can tick without printing another line.
+
+For scripts, `rustune now --json` prints one object. Combine both flags for
+one JSON object per update.
+
+```json
+{"phase":"paused","entry_id":42,"artist":"Björk","title":"Jóga","album":"Homogenic"}
+```
+
+The phase is `stopped`, `preparing`, `playing`, `paused`, `ended` or `failed`.
+The entry ID and track fields can be `null`. A stopped player can still have
+a selected song. Use `rustune status` for position and duration.
+
+`now` never starts the service. It exits with an error if the service is
+unavailable or the subscription breaks.
 
 ## Desktop playback controls
 

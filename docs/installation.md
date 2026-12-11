@@ -12,18 +12,18 @@ work=$(mktemp -d)
 cleanup() { rm -f -- "$work/install.py"; rmdir -- "$work"; }
 trap cleanup EXIT
 curl --disable --fail --silent --show-error --location --proto "=https" --proto-redir "=https" --connect-timeout 15 --max-time 60 --max-filesize 65536 \
-  https://raw.githubusercontent.com/w3ziqv/rustune/v0.6.1/scripts/install.py -o "$work/install.py"
+  https://raw.githubusercontent.com/w3ziqv/rustune/v0.7.0/scripts/install.py -o "$work/install.py"
 python3 "$work/install.py"'
 ```
 
 This installs `rustune` and its matching `rustune-audio` in `~/.local/bin`. The
-installer downloads the archive from the v0.6.1 GitHub Release, checks its
+installer downloads the archive from the v0.7.0 GitHub Release, checks its
 SHA-256 against the value pinned in the installer, and tests both executables
 before switching the active pair. Run `~/.local/bin/rustune doctor` after
 installation. To use the short `rustune` command, put `~/.local/bin` before
 any older installation on your PATH.
 
-The Ubuntu 24.04 release uses glibc (ELF symbol requirement `GLIBC_2.39`),
+The prebuilt pair uses glibc (ELF symbol requirement `GLIBC_2.39`),
 `libgcc_s.so.1`, `libstdc++.so.6`, ALSA `libasound.so.2`, and OpenSSL 3
 (`libssl.so.3`, `libcrypto.so.3`). On Ubuntu 24.04 the corresponding packages
 include `libc6`, `libgcc-s1`, `libstdc++6`, `libasound2t64` and `libssl3t64`.
@@ -139,7 +139,7 @@ installs that archive in an isolated directory with a mocked download.
 
 ```sh
 release_dir=/absolute/path/to/dist
-asset=rustune-v0.6.1-x86_64-unknown-linux-gnu.tar.gz
+asset=rustune-v0.7.0-x86_64-unknown-linux-gnu.tar.gz
 (cd "$release_dir" && sha256sum -c "$asset.sha256") &&
 RUSTUNE_TEST_PINNED_SHA=1 RUSTUNE_TEST_RELEASE_ARCHIVE="$release_dir/$asset" \
     python3 -B scripts/test-install.py

@@ -1,6 +1,7 @@
 #![cfg_attr(not(target_os = "linux"), allow(unused))]
 #[cfg(not(target_os = "linux"))]
 compile_error!("Rustune supports Linux exclusively");
+mod now;
 mod playlist_cli;
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -49,6 +50,15 @@ enum Commands {
     Login,
     /// Remove the saved local Music User Token
     Logout,
+    /// Show the selected track and playback state without starting the service
+    Now {
+        /// Print one JSON object per update
+        #[arg(long)]
+        json: bool,
+        /// Follow track and playback state changes until disconnected
+        #[arg(long)]
+        watch: bool,
+    },
     /// Print current service state as JSON
     Status,
     /// Send a terminal/SSH control: play, pause, toggle, next, previous, mute, seek, volume, shuffle, repeat, sleep, clear, stop, shutdown, cancel, retry, recover-state
@@ -124,6 +134,7 @@ async fn main() -> Result<()> {
     let cli = Cli::parse();
     let paths = Paths::discover()?;
     let command = match cli.command {
+        Some(Commands::Now { json, watch }) => return now::run(&paths, json, watch).await,
         Some(Commands::Doctor { json }) => return doctor(&paths, json).await,
         other => other,
     };

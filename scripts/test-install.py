@@ -194,6 +194,14 @@ class InstallerTest(unittest.TestCase):
         self.assertIn("does not report the expected version", error)
         self.assertEqual(list(self.bin.iterdir()), [])
 
+    def test_exited_process_waiting_for_its_parent_allows_upgrade(self):
+        running = self.root / "rustune"
+        shutil.copy2("/bin/true", running)
+        with subprocess.Popen([running]) as process:
+            os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOWAIT)
+            code, _, error = self.run_installer()
+            self.assertEqual(code, 0, error)
+
     def test_refuses_to_switch_while_real_process_is_active(self):
         self.assertEqual(self.run_installer()[0], 0)
         old = self.current.resolve()

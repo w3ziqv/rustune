@@ -1,5 +1,18 @@
 # Validation
 
+## Rustune 0.7.0
+
+The Linux x86_64 build passed 234 Rust tests and 17 installer tests.
+The installer tests used the release archive and the SHA-256 pinned in
+`scripts/install.py`. Separate online checks fetched public artwork and lyrics.
+
+In a [five-second idle sample](validation/2026-12-11-idle.json), the TUI and
+service used 14,628 KiB RSS and 8,644 KiB PSS combined. Neither process
+accumulated a CPU tick during the sample. No browser or audio helper ran.
+
+The [v0.6.1 playback test](https://github.com/w3ziqv/rustune/releases/tag/v0.6.1)
+covered a full song. Playback on v0.7.0 remains unverified.
+
 [v0.4 transport, diagnostics and IPC validation](validation/2026-11-19-transport.md)
 
 [Clean TUI, artwork and native playback](validation/2026-11-15-clean-tui.md)
