@@ -1023,3 +1023,27 @@ fn failed_start_offers_restore_only_for_the_just_replaced_queue() {
     app.status.as_mut().unwrap().config_error = Some("Config write failed".into());
     assert_eq!(app.status_message(), "Config write failed");
 }
+
+#[test]
+fn artwork_settings_cycle_and_show_the_effective_session_protocol() {
+    use crate::config::ArtworkStyle::{Auto, Pixelated, Smooth};
+    let mut app = App::new(Config::default());
+    app.go(Screen::Settings);
+    app.selected = 10;
+    for (label, next) in [
+        ("Auto → Halfblocks", Pixelated),
+        ("Pixelated", Smooth),
+        ("Smooth → unavailable", Auto),
+    ] {
+        assert_eq!(app.settings_rows()[10], format!("Artwork style: {label}"));
+        assert!(
+            matches!(press(&mut app,KeyCode::Enter),Some(Request::ArtworkStyle(s)) if s == next)
+        );
+        app.config.artwork_style = next;
+    }
+    app.config.artwork = false;
+    assert!(app.settings_rows()[10].contains("off"));
+    app.config.artwork = true;
+    app.config.performance = PerformanceMode::Minimal;
+    assert!(app.settings_rows()[10].contains("Minimal"));
+}

@@ -480,12 +480,11 @@ impl App {
             ),
             "Search history".into(),
             format!(
-                "Pixelated artwork: {}",
-                if self.config.artwork_style == crate::config::ArtworkStyle::Pixelated {
-                    "on"
-                } else {
-                    "off"
-                }
+                "Artwork style: {}",
+                self.graphics.style_label(
+                    &self.config,
+                    player::cover_size(self, self.viewport).unwrap_or(artwork::COVER_SIZE)
+                )
             ),
             "Equalizer".into(),
             "Audio information".into(),
@@ -553,8 +552,9 @@ impl App {
             8 => Some(Request::Repeat),
             9 => Some(Request::History),
             10 => Some(Request::ArtworkStyle(match self.config.artwork_style {
+                crate::config::ArtworkStyle::Auto => crate::config::ArtworkStyle::Pixelated,
                 crate::config::ArtworkStyle::Pixelated => crate::config::ArtworkStyle::Smooth,
-                crate::config::ArtworkStyle::Smooth => crate::config::ArtworkStyle::Pixelated,
+                crate::config::ArtworkStyle::Smooth => crate::config::ArtworkStyle::Auto,
             })),
             11 => {
                 self.go(Screen::Equalizer);

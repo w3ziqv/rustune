@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Choose Auto, Pixelated or Smooth under Settings → Artwork style. New
+  profiles use Auto. Existing profiles keep their style. Settings shows
+  which graphics protocol the current terminal can use.
+- Keep typing during startup without late Kitty replies triggering shortcuts.
+  Resizing while a cover loads reuses the downloaded image.
+
 ## v0.7.1
 
 - Keep the current queue, selection and Undo history when local playback

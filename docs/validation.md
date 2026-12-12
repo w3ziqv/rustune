@@ -1,5 +1,10 @@
 # Validation
 
+## Development
+
+[Automatic cover rendering](validation/2026-12-12-auto-artwork.md) covers
+startup timing, keyboard input, terminal changes and style persistence.
+
 ## Rustune 0.7.1
 
 The release passed 240 Rust tests and 17 installer tests using the archive

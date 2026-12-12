@@ -112,8 +112,16 @@ fn artwork_is_lazy_disabled_for_minimal_and_stale_results_are_ignored() {
             .iter()
             .any(|c| c.fg == Color::Rgb(255, 0, 0) || c.bg == Color::Rgb(255, 0, 0))
     );
-    app.status.as_mut().unwrap().profile = PerformanceMode::Minimal;
-    assert!(app.artwork_request(size).is_none());
+    use rustune::config::ArtworkStyle::{Auto, Pixelated, Smooth};
+    for style in [Auto, Pixelated, Smooth] {
+        app.config.artwork_style = style;
+        app.status.as_mut().unwrap().profile = PerformanceMode::Balanced;
+        app.config.artwork = false;
+        assert!(app.artwork_request(size).is_none());
+        app.config.artwork = true;
+        app.status.as_mut().unwrap().profile = PerformanceMode::Minimal;
+        assert!(app.artwork_request(size).is_none());
+    }
 }
 
 #[test]

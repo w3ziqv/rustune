@@ -99,6 +99,18 @@ impl Parser {
         }
         if !self.escape.is_empty() || byte == 27 {
             self.escape.push(byte);
+            // A Kitty graphics APC can arrive after the startup deadline.
+            // Ignore its payload through ST so it cannot trigger shortcuts.
+            if self.escape.starts_with(b"\x1b_") {
+                if self.escape.ends_with(b"\x1b\\") {
+                    self.escape = Zeroizing::new(Vec::new());
+                } else if self.escape.len() > 3 {
+                    // Only the preceding byte is needed to recognize ST.
+                    self.escape[2] = byte;
+                    self.escape.truncate(3);
+                }
+                return None;
+            }
             if self.escape.len() > 64 {
                 self.escape = Zeroizing::new(Vec::new());
                 return None;
@@ -150,15 +162,16 @@ impl Parser {
         })
     }
     fn escape_pending(&self) -> bool {
-        self.escape.len() == 1
+        self.escape.len() == 1 || self.escape.starts_with(b"\x1b_")
     }
     fn flush_escape(&mut self) -> Option<InputEvent> {
-        if self.escape.is_empty() {
-            None
-        } else {
-            self.escape = Zeroizing::new(Vec::new());
-            Some(key(KeyCode::Esc, KeyModifiers::NONE))
-        }
+        let event = match self.escape.as_slice() {
+            b"\x1b" => Some(key(KeyCode::Esc, KeyModifiers::NONE)),
+            b"\x1b_" => Some(key(KeyCode::Char('_'), KeyModifiers::ALT)),
+            _ => None,
+        };
+        self.escape = Zeroizing::new(Vec::new());
+        event
     }
 }
 fn parse_escape(bytes: &[u8]) -> Option<InputEvent> {

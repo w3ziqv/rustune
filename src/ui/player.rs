@@ -84,9 +84,12 @@ pub(super) fn art_enabled(app: &App) -> bool {
             > 0
 }
 pub(super) fn cover_size(app: &App, size: Size) -> Option<Size> {
-    areas(navigation::layout(size, app.screen).main, art_enabled(app))
-        .cover
-        .map(|r| Size::new(r.width, r.height))
+    areas(
+        navigation::layout(size, Screen::NowPlaying).main,
+        art_enabled(app),
+    )
+    .cover
+    .map(|r| Size::new(r.width, r.height))
 }
 pub(super) fn lyrics_area(app: &App, size: Size) -> Rect {
     let main = navigation::layout(size, app.screen).main;
@@ -109,8 +112,9 @@ pub(super) fn render(app: &App, f: &mut Frame, area: Rect, p: Palette) {
         if let Some(image) = result.and_then(|r| r.image.as_ref()) {
             f.render_widget(ratatui_image::Image::new(image), cover);
         } else {
-            let text = if app.smooth_unavailable() {
-                "Smooth artwork unavailable.\nThis terminal needs Kitty/iTerm2 graphics and cell geometry.\nEnable pixelated artwork in Settings."
+            let error = app.smooth_error(cover.as_size());
+            let text = if let Some(message) = &error {
+                message.as_str()
             } else if app.displayed_track().is_none() {
                 "\nRUSTUNE\n\nNothing playing\n\n← Menu · → Controls\n/  Public search"
             } else if key.is_none() {
@@ -122,6 +126,7 @@ pub(super) fn render(app: &App, f: &mut Frame, area: Rect, p: Palette) {
             };
             f.render_widget(
                 Paragraph::new(text)
+                    .wrap(Wrap { trim: true })
                     .alignment(Alignment::Center)
                     .block(Block::bordered().border_style(Style::default().fg(p.fg))),
                 cover,

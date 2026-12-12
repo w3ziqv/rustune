@@ -45,6 +45,7 @@ impl PerformanceMode {
 #[serde(rename_all = "snake_case")]
 pub enum ArtworkStyle {
     #[default]
+    Auto,
     Pixelated,
     Smooth,
 }
@@ -84,7 +85,7 @@ impl Default for Config {
             artwork: true,
             lyrics: true,
             artwork_protocol: "auto".into(),
-            artwork_style: ArtworkStyle::Pixelated,
+            artwork_style: ArtworkStyle::default(),
             logging: false,
             restore_queue: true,
             max_queue: 10_000,
@@ -113,6 +114,8 @@ impl Config {
         for key in ["browser", "bridge_port", "headless"] {
             value.remove(key);
         }
+        // An existing file without a style predates Auto. Only fresh profiles
+        // get the new default, even when the old file omits both artwork keys.
         if !value.contains_key("artwork_style") {
             let style = match value.get("artwork_protocol").and_then(toml::Value::as_str) {
                 Some("kitty" | "iterm2") => "smooth",

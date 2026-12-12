@@ -46,3 +46,33 @@ fn smooth_artwork_never_silently_falls_back_to_halfblocks() {
         .collect();
     assert!(text.contains("Smooth artwork unavailable"));
 }
+
+#[test]
+fn fresh_profiles_default_to_auto_but_existing_files_keep_their_look() {
+    use rustune::config::{ArtworkStyle, Paths};
+    let root = tempfile::tempdir().unwrap();
+    let paths = Paths {
+        config: root.path().join("config"),
+        data: root.path().join("data"),
+        cache: root.path().join("cache"),
+        runtime: root.path().join("runtime"),
+    };
+    let config = Config::load(&paths).unwrap();
+    assert_eq!(config.artwork_style, ArtworkStyle::Auto);
+    config.save(&paths).unwrap();
+    assert_eq!(
+        Config::load(&paths).unwrap().artwork_style,
+        ArtworkStyle::Auto
+    );
+    for toml in ["", "theme = 'dark'", "artwork_style = 'pixelated'"] {
+        assert_eq!(
+            Config::parse(toml).unwrap().artwork_style,
+            ArtworkStyle::Pixelated
+        );
+    }
+    for style in ["auto", "pixelated", "smooth"] {
+        let config = Config::parse(&format!("artwork_style = '{style}'")).unwrap();
+        let request = rustune::ipc::Request::ArtworkStyle(config.artwork_style);
+        assert_eq!(serde_json::to_value(request).unwrap()["args"], style);
+    }
+}

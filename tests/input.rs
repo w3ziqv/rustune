@@ -73,3 +73,29 @@ fn control_c_cancels_an_unterminated_escape_or_paste_without_retaining_input() {
         assert_eq!(parser.retained_bytes(), 0);
     }
 }
+
+#[test]
+fn late_graphics_replies_do_not_become_shortcuts() {
+    let mut parser = Parser::default();
+    let events: Vec<_> = b"\x1b_Gi=31;OK\x1b\\\x1b[6;20;10t\x1b[0n5"
+        .iter()
+        .filter_map(|b| parser.feed(*b))
+        .collect();
+    assert_eq!(events.len(), 1);
+    assert!(matches!(&events[0], InputEvent::Key(k) if k.code==KeyCode::Char('5')));
+}
+
+#[test]
+fn long_kitty_errors_are_skipped_through_the_terminator_in_constant_space() {
+    let mut parser = Parser::default();
+    for byte in b"\x1b_Gi=31;EINVAL: "
+        .iter()
+        .copied()
+        .chain(std::iter::repeat_n(b'q', 1024))
+        .chain(*b"\x1b\\")
+    {
+        assert!(parser.feed(byte).is_none());
+        assert!(parser.retained_bytes() <= 64);
+    }
+    assert!(matches!(parser.feed(b'a'), Some(InputEvent::Key(k)) if k.code == KeyCode::Char('a')));
+}

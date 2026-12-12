@@ -12,7 +12,7 @@ theme = "graphite"
 artwork = true
 lyrics = true
 artwork_protocol = "auto"
-artwork_style = "pixelated"
+artwork_style = "auto"
 volume = 0.7
 daemon = false
 notifications = false
@@ -40,27 +40,44 @@ values. `[keybindings]` maps Help action names to keys such as `ctrl-x`, `Space`
 | balanced | 25 | 8 | 1 | 256×256 |
 | enhanced | 50 | 32 | 1 | 512×512 |
 
-Artwork is lazy, limited to public HTTPS Apple image hosts, 2 MiB downloads,
-5-second requests and bounded decode allocations. Rendering caps at 96×48 cells.
-`artwork_style = "pixelated"` uses terminal halfblocks; `"smooth"` uses a regular
-image through a supported Kitty/iTerm2 protocol with detected cell geometry.
-Settings → Pixelated artwork applies the choice globally. A bounded startup
-probe runs before the keyboard reader. Unsupported regular-image rendering
-shows an explanation instead of silently falling back to pixels. Sixel and
-unverified tmux/screen passthrough are unavailable.
+## Album covers
 
-When `artwork_style` is missing, old `auto`/`halfblocks` configurations retain
-pixelated artwork; old explicit `kitty`/`iterm2` configurations select smooth.
-An explicit style wins. `artwork_protocol` remains an advanced compatibility
-constraint. Existing explicit themes are preserved.
+In the development build, press **7** and select **Artwork style**. Press
+**Enter** to cycle through the styles. Settings shows the result for this
+terminal, for example `Auto → Kitty`.
+
+| `artwork_style` | What you see |
+| --- | --- |
+| `"auto"` (new profiles) | A regular image on compatible Kitty or iTerm2 terminals, Unicode half blocks elsewhere. |
+| `"pixelated"` | Unicode half blocks in every terminal. |
+| `"smooth"` | A regular image or a message explaining why it is unavailable and how to switch to Auto. |
+
+Rustune checks the terminal at each launch and saves only your preference.
+Auto uses half blocks if the terminal does not finish responding within
+150 ms, cell dimensions are missing or the image would exceed two million
+pixels. It also uses half blocks inside tmux and GNU Screen. Sixel is unsupported.
+Turn **Artwork** off or select the **Minimal** profile to skip cover downloads.
+
+Upgrading from v0.7.1 preserves your style. For older files without
+`artwork_style`, a missing, `auto` or `halfblocks` protocol keeps pixelated
+covers. Old `kitty` and `iterm2` settings select smooth covers. An explicit
+style takes precedence. A protocol pinned to `kitty` or `iterm2` restricts
+smooth rendering to that protocol. Leave `artwork_protocol = "auto"` when
+switching terminals.
+
+Covers load on demand from public Apple image hosts over HTTPS. Downloads
+are limited to 2 MiB and five seconds. Decoding has an allocation limit and
+rendering is capped at 96×48 cells.
 
 The worker retains one bounded decoded source and the UI one encoded cover.
 Resize reuses the source. Leaving artwork views or disabling artwork releases
-the source and rendered resources. Minimal disables artwork regardless of style.
-No profile claims to change a nonexistent refresh timer.
+the source and rendered resources.
+
 The fullscreen TUI explicitly enables RGB output even when `NO_COLOR` is inherited.
 Half-block covers require both foreground and background colors to remain images;
 the monochrome theme still uses black/white text and borders. CLI output is unaffected.
+
+## Login and playback
 
 `L` / `:login` and `rustune login` show bounded dots/count and save a Music User
 Token privately. Backspace edits, Ctrl-U clears, Esc cancels, Enter saves.

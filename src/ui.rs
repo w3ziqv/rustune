@@ -322,14 +322,7 @@ impl App {
         } else {
             return None;
         };
-        let protocol = match self.config.artwork_style {
-            crate::config::ArtworkStyle::Pixelated => "halfblocks",
-            crate::config::ArtworkStyle::Smooth => self.graphics.protocol.filter(|p| {
-                self.config.artwork_protocol == "auto"
-                    || self.config.artwork_protocol == "halfblocks"
-                    || self.config.artwork_protocol == *p
-            })?,
-        };
+        let protocol = self.graphics.resolve(&self.config, cover_size).ok()?;
         let url = self.displayed_track()?.artwork.as_ref()?.clone();
         let background = match palette(&self.config).bg {
             Color::Rgb(r, g, b) => [r, g, b],
@@ -339,8 +332,8 @@ impl App {
             size: cover_size,
             url,
             profile,
-            protocol: protocol.into(),
-            cell: if protocol == "halfblocks" {
+            protocol,
+            cell: if protocol == ratatui_image::picker::ProtocolType::Halfblocks {
                 (10, 20)
             } else {
                 self.graphics.cell
@@ -349,10 +342,12 @@ impl App {
             background,
         })
     }
-    fn smooth_unavailable(&self) -> bool {
-        self.config.artwork_style == crate::config::ArtworkStyle::Smooth
-            && self.graphics.protocol.is_none_or(|p| {
-                !["auto", "halfblocks", p].contains(&self.config.artwork_protocol.as_str())
+    fn smooth_error(&self, size: Size) -> Option<String> {
+        self.graphics
+            .resolve(&self.config, size)
+            .err()
+            .map(|reason| {
+                format!("Smooth artwork unavailable.\n{reason}\nChoose Auto in Settings.")
             })
     }
     pub fn accept_artwork(&mut self, cover: CoverResult) {
@@ -499,13 +494,15 @@ impl App {
             f.render_widget(ratatui_image::Image::new(image), inner);
         } else {
             f.render_widget(
-                Paragraph::new(if self.smooth_unavailable() {
-                    "Smooth artwork unavailable. Enable pixelated artwork in Settings or use a compatible terminal."
-                } else if cover.is_some() {
-                    "Artwork unavailable"
-                } else {
-                    "Loading artwork…"
-                })
+                Paragraph::new(
+                    if let Some(error) = self.smooth_error(artwork::COVER_SIZE) {
+                        error
+                    } else if cover.is_some() {
+                        "Artwork unavailable".into()
+                    } else {
+                        "Loading artwork…".into()
+                    },
+                )
                 .wrap(Wrap { trim: false }),
                 inner,
             );

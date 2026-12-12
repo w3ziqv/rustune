@@ -104,7 +104,7 @@ These screenshots come from the [v0.3 interface report](docs/validation/2026-11-
 
 Open Settings with `7`. New installs use Graphite. Upgrades preserve explicit theme choices, credentials and queue data.
 
-- **Artwork** uses terminal half blocks by default. Turn off **Pixelated artwork** for regular images in a compatible Kitty or iTerm2 terminal with detected cell geometry. Turn off **Show artwork** to skip cover downloads. The Minimal profile disables it.
+- **Artwork** in v0.7.1 uses half blocks by default. Turn off **Pixelated artwork** for smooth covers in compatible terminals. In the development build, [Artwork style](docs/configuration.md#album-covers) defaults to **Auto** for new profiles and preserves your choice on upgrade.
 - **Lyrics** follow the current verse when timing is available. You can scroll manually or preview another song without interrupting playback. [Lyrics lookup](docs/lyrics.md) distinguishes instrumental tracks, missing lyrics and failed requests.
 - **Equalizer** offers ten bands, a preamp and presets. Bypass keeps your gains. **Audio information** reports codec, sample rate and channel count from the decoder. A target bitrate does not establish source quality. Source bit depth is unknown, and Rustune makes no lossless or gapless playback guarantee.
 
