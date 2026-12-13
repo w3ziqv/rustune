@@ -14,11 +14,15 @@ pub(crate) struct Controlled {
 struct State {
     starts: Vec<(String, bool)>,
     commands: Vec<String>,
+    reject_commands: bool,
     events: Option<(u64, mpsc::Sender<(u64, Event)>)>,
 }
 impl Controlled {
     pub fn starts(&self) -> Vec<(String, bool)> {
         self.state.lock().unwrap().starts.clone()
+    }
+    pub fn reject_commands(&self) {
+        self.state.lock().unwrap().reject_commands = true;
     }
     pub fn commands(&self) -> Vec<String> {
         self.state.lock().unwrap().commands.clone()
@@ -58,11 +62,11 @@ impl AudioDriver for Controlled {
         Some(std::process::id())
     }
     fn send(&mut self, command: Control) -> AudioFuture<'_, anyhow::Result<()>> {
-        self.state
-            .lock()
-            .unwrap()
-            .commands
-            .push(format!("{command:?}"));
+        let mut state = self.state.lock().unwrap();
+        if state.reject_commands {
+            return Box::pin(async { anyhow::bail!("test worker unavailable") });
+        }
+        state.commands.push(format!("{command:?}"));
         Box::pin(async { Ok(()) })
     }
     fn stop(self: Box<Self>) -> AudioFuture<'static, ()> {

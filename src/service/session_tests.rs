@@ -1048,3 +1048,84 @@ async fn unavailable_after_album_fetch_rejects_replacement_before_save() {
     assert_eq!(op.phase, "failed");
     assert!(op.message.contains("Native Linux playback"));
 }
+
+#[tokio::test]
+async fn sleep_expiry_without_audio_does_not_report_a_pause_or_change_transport() {
+    let (_dir, mut e) = super::tests::engine();
+    e.factory = Arc::new(crate::backend::testing::Controlled::default());
+    e.handle(Request::Sleep(10)).await.unwrap();
+    let epoch = e.transport_epoch;
+    e.tick_sleep(e.sleep_until.unwrap()).await;
+    assert_eq!(e.status().sleep_remaining, None);
+    assert!(!e.desired_paused);
+    assert_eq!(e.transport_epoch, epoch);
+    assert!(e.message.contains("no active track"));
+}
+
+#[tokio::test]
+async fn sleep_timer_can_be_cancelled_and_only_pauses_once_at_expiry() {
+    let (_dir, mut e) = super::tests::engine();
+    let driver = Arc::new(crate::backend::testing::Controlled::default());
+    e.factory = driver.clone();
+    e.queue.tracks[0].track.id = "123".into();
+    e.handle(Request::Play).await.unwrap();
+    e.handle(Request::Sleep(60)).await.unwrap();
+    let first = e.sleep_until.unwrap();
+    assert!(e.handle(Request::Sleep(86401)).await.is_err());
+    assert_eq!(e.sleep_until, Some(first));
+    e.handle(Request::Sleep(0)).await.unwrap();
+    e.tick_sleep(first).await;
+    assert!(!e.desired_paused);
+    e.handle(Request::Sleep(5)).await.unwrap();
+    let expires = e.sleep_until.unwrap();
+    e.tick_sleep(expires - Duration::from_millis(1)).await;
+    assert!(!e.desired_paused);
+    e.tick_sleep(expires).await;
+    e.tick_sleep(expires + Duration::from_secs(1)).await;
+    assert!(e.desired_paused);
+    assert_eq!(
+        driver
+            .commands()
+            .iter()
+            .filter(|s| *s == "Pause(true)")
+            .count(),
+        1
+    );
+    assert!(e.sleep_until.is_none());
+}
+
+#[tokio::test]
+async fn sleep_expiry_during_a_committing_start_keeps_the_new_track_paused() {
+    let (_dir, mut e) = super::tests::engine();
+    let driver = Arc::new(crate::backend::testing::Controlled::default());
+    e.factory = driver.clone();
+    e.queue.tracks[1].track.id = "234".into();
+    e.handle(Request::Sleep(5)).await.unwrap();
+    let entry_id = e.queue.tracks[1].entry_id;
+    e.handle(queue_action(
+        e.queue.revision,
+        QueueAction::PlayEntry { entry_id },
+    ))
+    .await
+    .unwrap();
+    assert!(e.pending.is_some());
+    e.tick_sleep(e.sleep_until.unwrap()).await;
+    let done = e.disk_events.recv().await.unwrap();
+    e.disk_complete(done).await;
+    assert_eq!(driver.starts(), [("234".into(), true)]);
+}
+
+#[tokio::test]
+async fn sleep_expiry_does_not_claim_success_when_the_worker_rejects_pause() {
+    let (_dir, mut e) = super::tests::engine();
+    let driver = Arc::new(crate::backend::testing::Controlled::default());
+    e.factory = driver.clone();
+    e.queue.tracks[0].track.id = "123".into();
+    e.handle(Request::Play).await.unwrap();
+    e.handle(Request::Sleep(10)).await.unwrap();
+    driver.reject_commands();
+    e.tick_sleep(e.sleep_until.unwrap()).await;
+    assert!(!e.desired_paused);
+    assert!(e.sleep_until.is_none());
+    assert!(e.message.contains("could not pause"));
+}

@@ -409,6 +409,14 @@ impl App {
         if self.eq_pending.is_none() {
             self.config.equalizer = status.equalizer.clone();
         }
+        if status.sleep_remaining.is_none()
+            && self
+                .status
+                .as_ref()
+                .is_some_and(|s| s.sleep_remaining.is_some())
+        {
+            self.note = status.message.clone();
+        }
         let refresh_queue = self.update_queue_view(&status);
         if let Some(write) = &status.playlist_write
             && self
@@ -1705,8 +1713,16 @@ impl App {
 
     fn detail_paragraph(&self) -> Paragraph<'static> {
         let s = self.status.as_ref();
+        let timer = match s.and_then(|status| status.sleep_remaining) {
+            Some(left) => format!(
+                "Sleep in {} · {}sleep 0 cancels",
+                time(left as f64),
+                self.command_key()
+            ),
+            None => format!("{}sleep 5m or 30s (0 cancels)", self.command_key()),
+        };
         let mut info = format!(
-            "SESSION\n\n{}\n\nQueue: {} tracks\nRepeat: {:?}\nShuffle: {}\n\n{}\n\n{}login Save token\n{}profile Change resources\n{}sleep 5m or 30s (0 cancels)\n\n{} Switch focus\n{} Help",
+            "SESSION\n\n{}\n\nQueue: {} tracks\nRepeat: {:?}\nShuffle: {}\n\n{}\n\n{}login Save token\n{}profile Change resources\n{timer}\n\n{} Switch focus\n{} Help",
             if s.is_some_and(|s| s.playback.authorized) {
                 "Apple Music authorized"
             } else {
@@ -1722,7 +1738,6 @@ impl App {
             } else {
                 "Music User Token missing"
             },
-            self.command_key(),
             self.command_key(),
             self.command_key(),
             self.binding("focus"),

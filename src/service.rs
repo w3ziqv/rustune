@@ -424,11 +424,48 @@ impl Engine {
             uptime_secs: self.started.elapsed().as_secs(),
             cache_entries: self.catalog.cache_entries(),
             message: self.message.clone(),
-            sleep_remaining: self
-                .sleep_until
-                .map(|until| until.saturating_duration_since(Instant::now()).as_secs()),
+            sleep_remaining: self.sleep_until.map(|until| {
+                let left = until.saturating_duration_since(Instant::now());
+                left.as_secs() + u64::from(left.subsec_nanos() != 0)
+            }),
         }
     }
+    async fn tick_sleep(&mut self, now: Instant) {
+        let Some(deadline) = self.sleep_until else {
+            return;
+        };
+        if now < deadline {
+            return;
+        }
+        self.sleep_until = None;
+
+        // A queue replacement can still be waiting for its durable write.
+        // Keep that start paused even if there is no current worker.
+        let pending_start = if let Some(operations::After::Start { paused, .. }) =
+            self.pending.as_mut().map(|pending| &mut pending.after)
+        {
+            *paused = true;
+            true
+        } else {
+            false
+        };
+
+        self.message = if self.audio.is_none() {
+            if pending_start {
+                "Sleep timer ended · next track will start paused"
+            } else {
+                "Sleep timer ended · no active track"
+            }
+        } else if self.audio_control(Control::Pause(true)).await.is_err() {
+            "Sleep timer could not pause playback · check audio"
+        } else {
+            self.desired_paused = true;
+            self.transport_epoch += 1;
+            "Sleep timer sent a pause request"
+        }
+        .into();
+    }
+
     async fn handle(&mut self, request: Request) -> Result<Value> {
         use crate::ipc::QueueAction;
         // Interpret remote transport intents only when dequeued by the service.
@@ -786,6 +823,7 @@ impl Engine {
                     "Sleep timer is limited to 24 hours"
                 );
                 self.sleep_until = Some(Instant::now() + Duration::from_secs(seconds));
+                self.message = format!("Sleep timer set for {seconds}s");
             }
             Request::Shuffle | Request::SetShuffle(_) => {
                 let enabled = match request {
@@ -1144,10 +1182,13 @@ pub(crate) async fn run_with(
                     next_account != state.account_generation
                         || engine.factory.available(&engine.paths) != state.start_available
                 };
-                if changed {
+                let timer_active = engine.sleep_until.is_some();
+                if timer_active {
+                    engine.tick_sleep(Instant::now()).await;
+                }
+                if changed || timer_active {
                     state_tx.send_replace(engine.status());
                 }
-                if engine.sleep_until.is_some_and(|until|Instant::now()>=until){engine.sleep_until=None;let _=engine.audio_control(Control::Pause(true)).await;engine.desired_paused=true;engine.transport_epoch+=1;engine.message="Sleep timer paused playback".into();}
             }
             Some(e)=rx.recv()=>{
                 let was_pending=engine.pending.is_some();
