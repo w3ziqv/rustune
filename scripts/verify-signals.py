@@ -12,6 +12,23 @@ import time
 from pathlib import Path
 
 binary = str(Path(sys.argv[1]).resolve())
+
+
+def rustune_children(parent):
+    # /proc/PID/task/PID/children depends on CONFIG_CHECKPOINT_RESTORE.
+    children = []
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdecimal():
+            continue
+        try:
+            fields = (proc / "stat").read_bytes().rpartition(b") ")[2].split()
+            if int(fields[1]) == parent and os.path.realpath(proc / "exe") == binary:
+                children.append(int(proc.name))
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+    return children
+
+
 for sig in (signal.SIGTERM, signal.SIGHUP):
     with tempfile.TemporaryDirectory(prefix="rustune-signals-") as folder:
         env = dict(os.environ, TERM="xterm-256color")
@@ -34,14 +51,13 @@ for sig in (signal.SIGTERM, signal.SIGHUP):
                     if select.select([master], [], [], .1)[0]:
                         data.extend(os.read(master, 65536))
                 assert b"RUSTUNE" in data
-                children = Path(f"/proc/{process.pid}/task/{process.pid}/children")
-                client = next(int(p) for p in children.read_text().split()
-                              if os.path.realpath(f"/proc/{p}/exe") == binary)
-                owned = Path(f"/proc/{client}/task/{client}/children").read_text().split()
+                client, = rustune_children(process.pid)
+                owned = rustune_children(client)
+                assert owned, "expected the TUI to own a service"
                 os.kill(client, sig)
                 assert process.wait(timeout=6) == 0
                 assert termios.tcgetattr(slave) == before
-                assert owned and all(not Path(f"/proc/{p}").exists() for p in owned)
+                assert all(not Path(f"/proc/{p}").exists() for p in owned)
                 print(sig.name, "restored PTY and reaped owned service")
             finally:
                 if process.poll() is None:

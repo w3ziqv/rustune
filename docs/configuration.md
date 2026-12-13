@@ -43,7 +43,7 @@ values. `[keybindings]` maps Help action names to keys such as `ctrl-x`, `Space`
 
 ## Search, queue and privacy
 
-The following controls are in the development build. Open **Settings** with
+Open **Settings** with
 `7`. Arrow keys skip section headings. Click a row or press Enter to use it.
 
 | Section | Controls |
@@ -86,7 +86,7 @@ The legacy `notifications` key is accepted but inactive.
 
 ## Album covers
 
-In the development build, press **7** and select **Artwork style**. Press
+Press **7** and select **Artwork style**. Press
 **Enter** to cycle through the styles. Settings shows the result for this
 terminal, for example `Auto → Kitty`.
 

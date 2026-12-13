@@ -1,6 +1,30 @@
 # Validation
 
-## Development
+## Rustune 0.8.0
+
+The Linux x86_64 candidate passed formatting, Clippy with warnings denied
+and 269 Rust tests. Three optional checks ran separately and passed. They
+fetched public artwork and lyrics and exported the player layout with
+synthetic lyrics. The terminal checks covered 67 keyboard actions, 137
+mouse checks, 14 artwork probe cases, cover colors, three synthetic
+playlist checks, SIGTERM and SIGHUP. No account writes were performed.
+
+The release archive contains only `rustune` and `rustune-audio`. Repacking
+the same binaries produced identical bytes. All 17 installer tests passed
+twice in isolation with the pinned SHA-256. Run these tests with Rustune
+closed, including other terminal checks that launch the player.
+
+An isolated upgrade used the official v0.7.1 archive and both versions'
+installers with local downloads. It preserved pixelated artwork, a synthetic
+28-song queue and the selection at position 26. The page at offset 25
+matched before and after the upgrade. A JSON watcher started while offline,
+reported the selected track, cleared it on shutdown and showed it again
+after a real service restart. Sleep timer tests used a controlled worker.
+
+In a [five-second idle sample](validation/2026-12-13-idle-080.json) the TUI
+and service used 14,724 KiB RSS, 8,580 KiB PSS and about 0.4% of one core.
+No browser or audio helper ran. The last subscribed [full-song test](https://github.com/w3ziqv/rustune/releases/tag/v0.6.1)
+used v0.6.1. Subscribed playback on v0.8.0 remains unverified.
 
 [Queue, search history and settings](validation/2026-12-13-queue-history-settings.md)
 documents the development build, persistence checks and terminal tests.

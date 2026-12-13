@@ -8,7 +8,7 @@ A native terminal player built with Rust and Ratatui.
 
 <img src="docs/screenshots/rustune-readme.gif" width="576" alt="M83’s Midnight City keeps playing as the user searches for Pink Floyd’s The Wall, moves from track 25 to 26 with Page Down, and queues Outside the Wall.">
 
-[**v0.7.1 prerelease**](https://github.com/w3ziqv/rustune/releases/tag/v0.7.1) · [Static screenshots](#screenshots) · [MIT license](LICENSE)
+[**v0.8.0 prerelease**](https://github.com/w3ziqv/rustune/releases/tag/v0.8.0) · [Static screenshots](#screenshots) · [MIT license](LICENSE)
 
 </div>
 
@@ -26,7 +26,7 @@ work=$(mktemp -d)
 cleanup() { rm -f -- "$work/install.py"; rmdir -- "$work"; }
 trap cleanup EXIT
 curl --disable --fail --silent --show-error --location --proto "=https" --proto-redir "=https" --connect-timeout 15 --max-time 60 --max-filesize 65536 \
-  https://raw.githubusercontent.com/w3ziqv/rustune/v0.7.1/scripts/install.py -o "$work/install.py"
+  https://raw.githubusercontent.com/w3ziqv/rustune/v0.8.0/scripts/install.py -o "$work/install.py"
 python3 "$work/install.py"'
 ```
 
@@ -46,7 +46,7 @@ The demo shows live playback in Xfce Terminal using the v0.7.1 interface. The au
 2. Run `~/.local/bin/rustune login` and enter your Music User Token at the masked prompt. You can also press <kbd>L</kbd> in the app.
 3. Run `~/.local/bin/rustune doctor` to check the local setup. Open Rustune, select a song, press <kbd>Enter</kbd> and choose **Play song** to replace the current queue.
 
-**If playback fails**, type `:audio` to inspect the helper and CDM checks. Saving a token only confirms local storage. Apple checks authorization when you request playback. If a local requirement is missing, v0.7.1 keeps your queue and selection intact.
+**If playback fails**, type `:audio` to inspect the helper and CDM checks. Saving a token only confirms local storage. Apple checks authorization when you request playback. If a local requirement is missing, Rustune keeps your queue and selection intact.
 
 ## Keys
 
@@ -67,6 +67,8 @@ Press <kbd>?</kbd> for your current bindings. Use the number keys to switch view
 | Next or previous track | `n` or `p` |
 | Seek backward or forward | `Alt+←` or `Alt+→` |
 | Adjust volume or mute | `+` `-` or `m` |
+| Append a song result or play it next | `a` or `A` |
+| Open search history | `:history` |
 | Move a queued track | `J` `K` |
 | Remove a queued track | `Delete` |
 | Undo replacing or clearing the queue | `u` |
@@ -77,7 +79,7 @@ Press <kbd>?</kbd> for your current bindings. Use the number keys to switch view
 <details>
 <summary>Queue, playlists and mouse controls</summary>
 
-In the development build, press **a** on a song result to append it or **A** to play it next. **Enter** opens the menu. Inside an album or playlist, **a** opens actions for the whole collection.
+Press **a** on a song result to append it or **A** to play it next. **Enter** opens the menu. Inside an album or playlist, **a** opens actions for the whole collection.
 
 **Play next** inserts a track after the current song and any earlier Play next requests. **Append to end** adds it at the back. Duplicate tracks stay independent, so you can move or delete one copy. Restoring a saved queue leaves playback stopped.
 
@@ -113,8 +115,8 @@ These screenshots come from the [v0.3 interface report](docs/validation/2026-11-
 
 Open Settings with `7`. New installs use Graphite. Upgrades preserve explicit theme choices, credentials and queue data.
 
-- **Account & privacy** in the development build includes [search history](docs/configuration.md#local-search-history). Type `:history` to reuse or remove a query. Turn off **Save public searches** to keep existing entries without recording new ones.
-- **Artwork** in v0.7.1 uses half blocks by default. Turn off **Pixelated artwork** for smooth covers in compatible terminals. In the development build, [Artwork style](docs/configuration.md#album-covers) defaults to **Auto** for new profiles and preserves your choice on upgrade.
+- **Account & privacy** includes [search history](docs/configuration.md#local-search-history). Type `:history` to reuse or remove a query. Turn off **Save public searches** to keep existing entries without recording new ones.
+- [**Artwork style**](docs/configuration.md#album-covers) defaults to **Auto** for new profiles. It uses smooth covers in compatible terminals and Unicode half blocks elsewhere. Upgrades keep your previous style.
 - **Lyrics** follow the current verse when timing is available. You can scroll manually or preview another song without interrupting playback. [Lyrics lookup](docs/lyrics.md) distinguishes instrumental tracks, missing lyrics and failed requests.
 - **Equalizer** offers ten bands, a preamp and presets. Bypass keeps your gains. **Audio information** reports codec, sample rate and channel count from the decoder. A target bitrate does not establish source quality. Source bit depth is unknown, and Rustune makes no lossless or gapless playback guarantee.
 
@@ -153,11 +155,11 @@ Waybar configuration. Make sure Waybar can find `rustune` on its PATH.
 
 ```json
 {
- "custom/rustune": {
-  "exec": "rustune now --watch --reconnect",
-  "escape": true,
-  "max-length": 48
- }
+  "custom/rustune": {
+    "exec": "rustune now --watch --reconnect",
+    "escape": true,
+    "max-length": 48
+  }
 }
 ```
 

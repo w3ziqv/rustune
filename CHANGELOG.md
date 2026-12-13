@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.8.0
 
 - Press `a` to append a song from search results or `A` to play it next.
   Enter opens the song menu. Album and playlist actions still use `a`.
@@ -16,6 +16,13 @@
   which graphics protocol the current terminal can use.
 - Keep typing during startup without late Kitty replies triggering shortcuts.
   Resizing while a cover loads reuses the downloaded image.
+- Use `:sleep 5m` or `rustune ctl sleep 30s` in either time unit. Zero cancels.
+  Bare values keep their old units, minutes in the TUI and seconds in the CLI.
+- Show a sleep countdown in Session. Keep a pending queue start paused when
+  the timer expires and report a rejected pause request.
+- Run `rustune now --watch --reconnect` in a status bar. It clears the song
+  when the service disconnects and retries every two seconds. Existing
+  watchers still exit on disconnect by default.
 
 ## v0.7.1
 

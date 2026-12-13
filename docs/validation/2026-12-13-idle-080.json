@@ -1,0 +1,16 @@
+{
+  "scenario": "isolated idle TUI + service, balanced, no playback engine",
+  "native_rss_kib": 14724,
+  "native_pss_kib": 8580,
+  "native_cpu_percent_one_core": 0.39988504208780995,
+  "sample_seconds": 5.001437386999896,
+  "first_tui_frame_ms": 203.92978200015932,
+  "cold_cache": false,
+  "browser_processes": 0,
+  "browser_rss_kib": 0,
+  "browser_pss_kib": 0,
+  "help": true,
+  "resizes": 4,
+  "quit_exit": 0,
+  "audio_tested": false
+}
