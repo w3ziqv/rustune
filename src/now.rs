@@ -7,7 +7,11 @@ use rustune::{
 };
 use serde::{Deserialize, Serialize};
 use std::io::{self, Write};
-use tokio::net::UnixStream;
+use std::time::Duration;
+use tokio::{
+    net::UnixStream,
+    time::{sleep, timeout},
+};
 
 #[derive(Deserialize)]
 struct Snapshot {
@@ -68,7 +72,17 @@ impl Now {
     }
 }
 
-pub async fn run(paths: &Paths, json: bool, watch: bool) -> Result<()> {
+async fn read_update(stream: &mut UnixStream) -> Result<Now> {
+    let frame = ipc::read_frame(stream)
+        .await
+        .context("Rustune service disconnected")?;
+    let reply: Reply = serde_json::from_slice(&frame)?;
+    Ok(Now::from(serde_json::from_value::<Snapshot>(
+        reply.value()?,
+    )?))
+}
+
+async fn connect(paths: &Paths, watch: bool) -> Result<(UnixStream, Now)> {
     let mut stream = UnixStream::connect(paths.socket())
         .await
         .context("Rustune service is not running or is unreachable. Start rustune first")?;
@@ -78,23 +92,62 @@ pub async fn run(paths: &Paths, json: bool, watch: bool) -> Result<()> {
         Request::Status
     };
     ipc::write_frame(&mut stream, &request).await?;
+    let first = read_update(&mut stream).await?;
+    Ok((stream, first))
+}
+
+async fn next_update(paths: &Paths, stream: &mut Option<UnixStream>, watch: bool) -> Result<Now> {
+    if let Some(client) = stream {
+        return read_update(client).await;
+    }
+    // Only the handshake has a deadline. Idle sessions may be silent indefinitely.
+    let (client, first) = timeout(Duration::from_secs(5), connect(paths, watch))
+        .await
+        .context("No status from Rustune within five seconds")??;
+    *stream = Some(client);
+    Ok(first)
+}
+
+fn disconnected(json: bool) -> String {
+    if json {
+        serde_json::json!({
+            "phase":"disconnected", "entry_id":null, "artist":null, "title":null, "album":null
+        })
+        .to_string()
+    } else {
+        "Disconnected".into()
+    }
+}
+
+pub async fn run(paths: &Paths, json: bool, watch: bool, reconnect: bool) -> Result<()> {
+    let mut stream = None;
     let mut previous = None;
+    let mut offline = false;
     loop {
-        let read = ipc::read_frame(&mut stream);
-        let frame = if previous.is_none() {
-            tokio::time::timeout(std::time::Duration::from_secs(5), read)
-                .await
-                .context("No status from Rustune within five seconds")?
-        } else {
-            read.await
+        if offline {
+            sleep(Duration::from_secs(2)).await;
         }
-        .context("Rustune service disconnected")?;
-        let reply: Reply = serde_json::from_slice(&frame)?;
-        let current = Now::from(serde_json::from_value::<Snapshot>(reply.value()?)?);
-        if previous.as_ref() == Some(&current) {
-            continue;
-        }
-        let line = current.line(json)?;
+        let line = match next_update(paths, &mut stream, watch).await {
+            Ok(current) => {
+                if previous.as_ref() == Some(&current) {
+                    continue;
+                }
+                let line = current.line(json)?;
+                previous = Some(current);
+                offline = false;
+                line
+            }
+            Err(_) if reconnect => {
+                stream = None;
+                previous = None;
+                if offline {
+                    continue;
+                }
+                offline = true;
+                disconnected(json)
+            }
+            Err(error) => return Err(error),
+        };
         if let Err(error) = writeln!(io::stdout().lock(), "{line}") {
             if error.kind() == io::ErrorKind::BrokenPipe {
                 return Ok(());
@@ -104,6 +157,5 @@ pub async fn run(paths: &Paths, json: bool, watch: bool) -> Result<()> {
         if !watch {
             return Ok(());
         }
-        previous = Some(current);
     }
 }

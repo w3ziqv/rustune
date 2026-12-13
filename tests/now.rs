@@ -104,3 +104,79 @@ async fn watch_filters_position_ticks_but_keeps_duplicate_occurrences() {
     assert_eq!(lines[1]["entry_id"], 2);
     assert_eq!(lines[2]["phase"], "paused");
 }
+
+#[tokio::test]
+async fn empty_snapshot_keeps_all_json_fields() {
+    let output = run(&["--json"], vec![json!({"playback":{"phase":"stopped"}})]).await;
+    assert!(output.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+        json!({"phase":"stopped","entry_id":null,"artist":null,"title":null,"album":null})
+    );
+}
+
+#[tokio::test]
+async fn reconnect_clears_stale_metadata_and_resubscribes_after_restart() {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join("rustune");
+    let path = dir.join("service.sock");
+    let mut cmd = tokio::process::Command::from(command(home.path()));
+    let mut watcher = cmd
+        .args(["--watch", "--reconnect", "--json"])
+        .stdout(std::process::Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(watcher.stdout.take().unwrap()).lines();
+    let offline =
+        json!({"phase":"disconnected","entry_id":null,"artist":null,"title":null,"album":null});
+    let next = async |lines: &mut tokio::io::Lines<BufReader<tokio::process::ChildStdout>>| {
+        let line = timeout(Duration::from_secs(6), lines.next_line())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        serde_json::from_str::<Value>(&line).unwrap()
+    };
+    assert_eq!(next(&mut lines).await, offline);
+    assert!(!dir.exists());
+    std::fs::create_dir(&dir).unwrap();
+    for _ in 0..2 {
+        let listener = UnixListener::bind(&path).unwrap();
+        let start = std::time::Instant::now();
+        let (mut client, _) = timeout(Duration::from_secs(6), listener.accept())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(start.elapsed() >= Duration::from_millis(200));
+        assert!(matches!(
+            serde_json::from_slice::<Request>(&ipc::read_frame(&mut client).await.unwrap())
+                .unwrap(),
+            Request::Subscribe
+        ));
+        ipc::write_frame(
+            &mut client,
+            &json!({"ok":true,"data":{"playback":{
+                "phase":"playing","track":{"title":"Same title","artist":"A"}
+            }}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(next(&mut lines).await["title"], "Same title");
+        drop(listener);
+        std::fs::remove_file(&path).unwrap();
+        drop(client);
+        assert_eq!(next(&mut lines).await, offline);
+    }
+    watcher.kill().await.unwrap();
+}
+
+#[test]
+fn reconnect_requires_watch() {
+    let home = tempfile::tempdir().unwrap();
+    let output = command(home.path()).arg("--reconnect").output().unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--watch"));
+    assert!(!home.path().join("rustune").exists());
+}

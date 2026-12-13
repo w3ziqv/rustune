@@ -126,7 +126,10 @@ With Rustune running, try these commands in another terminal. They assume `~/.lo
 
 ```sh
 rustune now                 # Print the current song once
-rustune now --watch         # Follow changes for a status bar
+rustune queue list          # Read the first page with queue entry IDs
+rustune queue list 25       # Start at the 26th entry
+rustune now --json          # Read a snapshot for a script
+rustune now --watch         # Follow changes until disconnect
 rustune now --json --watch  # Emit one JSON object per update
 ```
 
@@ -141,7 +144,28 @@ A paused track looks like `Paused: Björk - Jóga`. An empty player prints `Stop
 
 `--watch` prints immediately, then updates on changes to playback state, queue entry or track details. Two copies of a song get separate updates. Clock ticks alone do not produce new lines.
 
-The phase is `stopped`, `preparing`, `playing`, `paused`, `ended` or `failed`. Entry IDs and track fields can be `null`. A stopped player can still have a selected track. Use `rustune status` for position and duration. The `now` command never starts the service and exits with an error if its connection is unavailable or breaks.
+The phase is `stopped`, `preparing`, `playing`, `paused`, `ended` or `failed`. Entry IDs and track fields can be `null`. A stopped player can still have a selected track. Use `rustune status` for position and duration. The `now` command never starts the service. By default it exits with an error if its connection is unavailable or breaks.
+
+### Waybar
+
+Add `custom/rustune` to your modules list and include this entry in the
+Waybar configuration. Make sure Waybar can find `rustune` on its PATH.
+
+```json
+{
+ "custom/rustune": {
+  "exec": "rustune now --watch --reconnect",
+  "escape": true,
+  "max-length": 48
+ }
+}
+```
+
+With `--watch --reconnect`, Rustune prints `Disconnected` once while the
+service is offline, then retries every two seconds. On reconnect the first
+update always includes the current state, even for the same song. In JSON
+mode the offline update has `"phase":"disconnected"` and all four other
+fields are `null`.
 
 ### Desktop playback controls
 

@@ -58,6 +58,9 @@ enum Commands {
         /// Follow track and playback state changes until disconnected
         #[arg(long)]
         watch: bool,
+        /// Clear stale metadata and retry every two seconds when the service is offline
+        #[arg(long, requires = "watch")]
+        reconnect: bool,
     },
     /// Print current service state as JSON
     Status,
@@ -88,9 +91,10 @@ enum Commands {
         #[command(subcommand)]
         command: playlist_cli::PlaylistCommand,
     },
-    /// Queue occurrence operation: play, remove, up, down, clear-upcoming, undo
+    /// Queue occurrence operation: list, play, remove, up, down, clear-upcoming, undo
     Queue {
         action: String,
+        /// Queue entry ID, or a zero-based offset for list
         entry_id: Option<u64>,
         #[arg(long)]
         revision: Option<u64>,
@@ -135,7 +139,11 @@ async fn main() -> Result<()> {
     let cli = Cli::parse();
     let paths = Paths::discover()?;
     let command = match cli.command {
-        Some(Commands::Now { json, watch }) => return now::run(&paths, json, watch).await,
+        Some(Commands::Now {
+            json,
+            watch,
+            reconnect,
+        }) => return now::run(&paths, json, watch, reconnect).await,
         Some(Commands::Doctor { json }) => return doctor(&paths, json).await,
         Some(Commands::Logout) => {
             rustune::auth::remove_user_token(&paths)?;
@@ -270,8 +278,9 @@ async fn main() -> Result<()> {
                             }
                         };
                         let id = || {
-                            entry_id
-                                .context("This action requires a queue entry ID (see QueuePage)")
+                            entry_id.context(
+                                "This action requires a queue entry ID (run rustune queue list)",
+                            )
                         };
                         let action = match action.as_str() {
                             "play" => ipc::QueueAction::PlayEntry { entry_id: id()? },
