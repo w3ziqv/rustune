@@ -64,6 +64,7 @@ enum Commands {
     /// Send a terminal/SSH control: play, pause, toggle, next, previous, mute, seek, volume, shuffle, repeat, sleep, clear, stop, shutdown, cancel, retry, recover-state
     Ctl {
         action: String,
+        /// For sleep, use 5m or 30s. Bare numbers are seconds. Zero cancels.
         value: Option<String>,
     },
     /// Complete album operation: play, shuffle, next or append (play replaces queue)
@@ -411,11 +412,7 @@ fn control(action: &str, value: Option<&str>) -> Result<Request> {
         "clear" => Request::Clear,
         "seek" => Request::Seek(number()?),
         "volume" => Request::Volume(number()?),
-        "sleep" => Request::Sleep(
-            value
-                .context("sleep requires seconds (0 cancels)")?
-                .parse()?,
-        ),
+        "sleep" => ipc::SleepUnit::Seconds.parse(value.unwrap_or_default())?,
         _ => anyhow::bail!("unknown control action; see rustune ctl --help"),
     })
 }
@@ -568,5 +565,30 @@ mod playlist_cli_tests {
             ])
             .is_err()
         );
+    }
+}
+
+#[test]
+fn sleep_control_uses_seconds_unless_qualified() {
+    for (input, expected) in [
+        ("5", 5),
+        ("5m", 300),
+        ("30s", 30),
+        ("0m", 0),
+        ("1440m", 86400),
+    ] {
+        assert!(matches!(control("sleep",Some(input)), Ok(Request::Sleep(n)) if n == expected));
+    }
+    for input in [
+        "",
+        "m",
+        "1.5m",
+        "5ms",
+        "-1",
+        "1441m",
+        "86401s",
+        "18446744073709551615m",
+    ] {
+        assert!(control("sleep", Some(input)).is_err(), "{input}");
     }
 }

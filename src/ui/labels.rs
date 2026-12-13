@@ -208,7 +208,7 @@ impl App {
             ));
         }
         let cmd = self.command_key();
-        text.push_str(&format!("\n{} opens song actions. {} opens actions for the whole album or playlist.\nWheel scrolls the panel under the pointer. Click a song for Song Actions.\nSearch input uses Tab or F2 to change the search type.\nQueue: u Undo · {cmd}clear upcoming · {cmd}stop\n{cmd}history Search history · {cmd}audio Playback setup\n{cmd}login · {cmd}logout · {cmd}profile MODE · {cmd}theme NAME\n{cmd}sleep MINUTES · {cmd}undo · {cmd}retry · {cmd}cancel\nCtrl-C always exits. ~/.config/rustune/config.toml customizes bindings.",self.binding("select"),self.binding("enqueue")));
+        text.push_str(&format!("\n{} opens song actions. {} opens actions for the whole album or playlist.\nWheel scrolls the panel under the pointer. Click a song for Song Actions.\nSearch input uses Tab or F2 to change the search type.\nQueue: u Undo · {cmd}clear upcoming · {cmd}stop\n{cmd}history Search history · {cmd}audio Playback setup\n{cmd}login · {cmd}logout · {cmd}profile MODE · {cmd}theme NAME\n{cmd}sleep 5m or 30s (bare numbers are minutes, 0 cancels)\n{cmd}undo · {cmd}retry · {cmd}cancel\nCtrl-C always exits. ~/.config/rustune/config.toml customizes bindings.",self.binding("select"),self.binding("enqueue")));
         scroll::paragraph(text)
     }
 }

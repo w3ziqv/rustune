@@ -647,12 +647,10 @@ impl App {
             ),
             "recover-state" => Request::RecoverState,
             "status" => Request::Status,
-            "sleep" => Request::Sleep(
-                arg.parse::<u64>()
-                    .context("use :sleep MINUTES (0 cancels)")?
-                    .checked_mul(60)
-                    .context("timer too large")?,
-            ),
+            "sleep" => {
+                anyhow::ensure!(words.len() == 2, "Use sleep 5m or sleep 30s (0 cancels)");
+                ipc::SleepUnit::Minutes.parse(arg)?
+            }
             "profile" => Request::Profile(match arg {
                 "minimal" => PerformanceMode::Minimal,
                 "balanced" => PerformanceMode::Balanced,
@@ -1708,7 +1706,7 @@ impl App {
     fn detail_paragraph(&self) -> Paragraph<'static> {
         let s = self.status.as_ref();
         let mut info = format!(
-            "SESSION\n\n{}\n\nQueue: {} tracks\nRepeat: {:?}\nShuffle: {}\n\n{}\n\n{}login Save token\n{}profile Change resources\n{}sleep Sleep timer\n\n{} Switch focus\n{} Help",
+            "SESSION\n\n{}\n\nQueue: {} tracks\nRepeat: {:?}\nShuffle: {}\n\n{}\n\n{}login Save token\n{}profile Change resources\n{}sleep 5m or 30s (0 cancels)\n\n{} Switch focus\n{} Help",
             if s.is_some_and(|s| s.playback.authorized) {
                 "Apple Music authorized"
             } else {
@@ -2195,6 +2193,19 @@ pub async fn run(config: Config, paths: Paths) -> Result<()> {
     app.graphics.clear();
     ratatui::restore();
     result
+}
+
+#[test]
+fn sleep_command_uses_minutes_unless_qualified() {
+    let mut app = App::new(Config::default());
+    for (input, expected) in [("5", 300), ("5m", 300), ("30s", 30), ("0", 0), ("0s", 0)] {
+        app.text = format!("sleep {input}");
+        assert!(matches!(app.command(), Ok(Some(Request::Sleep(n))) if n == expected));
+    }
+    for input in ["sleep", "sleep 5 m", "sleep 1441", "sleep 5m 10s"] {
+        app.text = input.into();
+        assert!(app.command().is_err(), "{input}");
+    }
 }
 
 #[cfg(test)]

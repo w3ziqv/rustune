@@ -112,6 +112,39 @@ pub enum Request {
     Profile(crate::config::PerformanceMode),
     Stop,
 }
+pub(crate) const MAX_SLEEP_SECONDS: u64 = 24 * 60 * 60;
+
+#[derive(Clone, Copy)]
+pub enum SleepUnit {
+    Seconds,
+    Minutes,
+}
+
+impl SleepUnit {
+    /// Explicit units override each interface's historical default.
+    pub fn parse(self, input: &str) -> Result<Request> {
+        let (digits, unit) = if let Some(n) = input.strip_suffix('m') {
+            (n, Self::Minutes)
+        } else if let Some(n) = input.strip_suffix('s') {
+            (n, Self::Seconds)
+        } else {
+            (input, self)
+        };
+        let n = digits
+            .parse::<u64>()
+            .map_err(|_| anyhow::anyhow!("Use a whole number such as 5m or 30s (0 cancels)"))?;
+        let scale = match unit {
+            Self::Minutes => 60,
+            Self::Seconds => 1,
+        };
+        anyhow::ensure!(
+            n <= MAX_SLEEP_SECONDS / scale,
+            "Sleep timer is limited to 24 hours"
+        );
+        Ok(Request::Sleep(n * scale))
+    }
+}
+
 pub async fn read_frame<R: AsyncRead + Unpin>(reader: &mut R) -> Result<Vec<u8>> {
     read_limited_frame(reader, MAX_FRAME).await
 }

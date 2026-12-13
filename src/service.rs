@@ -781,7 +781,10 @@ impl Engine {
                     self.factory.available(&self.paths),
                     self.factory.unavailable_reason()
                 );
-                ensure!(seconds <= 86400, "Sleep timer is limited to 24 hours");
+                ensure!(
+                    seconds <= crate::ipc::MAX_SLEEP_SECONDS,
+                    "Sleep timer is limited to 24 hours"
+                );
                 self.sleep_until = Some(Instant::now() + Duration::from_secs(seconds));
             }
             Request::Shuffle | Request::SetShuffle(_) => {

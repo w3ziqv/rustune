@@ -87,6 +87,13 @@ Scroll the panel under the pointer. Click a song to open its actions, then scrol
 
 </details>
 
+### Sleep timer
+
+Use `:sleep 5m` in the player or `rustune ctl sleep 5m` in another
+terminal. Both pause playback after five minutes. Use `30s` for thirty
+seconds or `0` to cancel. The limit is 24 hours. Bare numbers still mean
+minutes in the player and seconds in the CLI.
+
 ## Screenshots
 
 <details>
