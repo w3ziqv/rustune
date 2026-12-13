@@ -1,10 +1,16 @@
 //! Event-driven terminal client. Only visible rows are constructed.
 mod album;
 mod audio_info;
+mod dialog;
 mod equalizer;
+mod settings;
+use dialog::{Confirmation, Dialog};
 #[cfg(test)]
 mod flow_tests;
 mod interaction;
+use interaction::Intent;
+mod labels;
+use labels::track_summary;
 #[cfg(test)]
 mod keyboard_tests;
 mod player;
@@ -118,6 +124,7 @@ enum BrowseState {
     Loading,
     Ready,
     Failed,
+    Rejected,
     Limited,
 }
 pub struct App {
@@ -173,6 +180,7 @@ pub struct App {
     cover: Option<CoverResult>,
     graphics: graphics::Graphics,
     token_input: Option<TokenInput>,
+    dialog: Option<Dialog>,
     auth_job: Option<LocalAuth>,
     token_stored: bool,
     diagnostics: Option<diagnostics::Report>,
@@ -216,6 +224,11 @@ impl App {
         }
     }
     fn request_failed(&mut self, request: &Request) {
+        if matches!(request, Request::History | Request::DeleteHistory(_))
+            && matches!(self.dialog, Some(Dialog::History { .. }))
+        {
+            self.dialog = None;
+        }
         if let Request::Browse { kind, term, .. } = request
             && kind == &self.kind
             && term == &self.query
@@ -282,7 +295,7 @@ impl App {
             catalog_context: "Apple Music catalog".into(),
             kind: "search:songs".into(),
             search_type: 0,
-            note: "/ Search • ? Help • :audio Playback capabilities".into(),
+            note: String::new(),
             busy: false,
             browse_state: BrowseState::Idle,
             browse_retry: None,
@@ -291,6 +304,7 @@ impl App {
             cover: None,
             graphics: graphics::Graphics::default(),
             token_input: None,
+            dialog: None,
             auth_job: None,
             token_stored: false,
             diagnostics: None,
@@ -385,6 +399,7 @@ impl App {
             self.config.artwork = appearance.artwork;
             self.config.artwork_style = appearance.artwork_style;
             self.config.lyrics = appearance.lyrics;
+            self.config.save_history = appearance.save_history;
         }
         self.config.performance = status.profile;
         self.eq_confirmed = status.equalizer.clone();
@@ -550,6 +565,7 @@ impl App {
             self.inspected_track = None;
         }
         self.screen = screen;
+        self.dialog = None;
         self.nav = screen.nav_index();
         self.list_view = Default::default();
         self.nav_top = None;
@@ -572,7 +588,7 @@ impl App {
             self.playlist_target = None;
         }
         self.queue_rows.clear();
-        self.selected = 0;
+        self.selected = usize::from(screen == Screen::Settings);
         self.items.clear();
         self.next = None;
         self.previous = None;
@@ -592,7 +608,7 @@ impl App {
         if screen == Screen::Search {
             self.search_type = 0;
             self.text.clear();
-            self.note = "/ Search · Tab focus · ? Help".into();
+            self.note = self.start_hint();
         }
         matches!(screen, Screen::Library | Screen::Playlists | Screen::Queue)
             .then(|| self.page_request())
@@ -610,10 +626,7 @@ impl App {
                 self.token_input = Some(TokenInput::default());
                 return Ok(None);
             }
-            "logout" => {
-                self.auth_job = Some(LocalAuth::Remove);
-                return Ok(None);
-            }
+            "logout" => return Ok(self.confirm(Confirmation::Logout)),
             "play" => Request::Play,
             "pause" => Request::Pause,
             "next" => Request::Next,
@@ -675,13 +688,17 @@ impl App {
                 return Ok(None);
             }
             "recent" => {
-                self.note =
-                    "Apple Music playback history is unavailable. :history shows local searches."
-                        .into();
+                self.note = format!(
+                    "Apple Music playback history is unavailable. {}history shows local searches.",
+                    self.command_key()
+                );
                 return Ok(None);
             }
-            "history" => Request::History,
-            _ => anyhow::bail!("unknown command; :help lists available commands"),
+            "history" => self.open_history(),
+            _ => anyhow::bail!(
+                "Unknown command. {}help lists available commands",
+                self.command_key()
+            ),
         };
         Ok(Some(req))
     }
@@ -698,6 +715,24 @@ impl App {
     fn key(&mut self, k: crossterm::event::KeyEvent) -> Result<(bool, Option<Request>)> {
         if k.modifiers.contains(KeyModifiers::CONTROL) && k.code == KeyCode::Char('c') {
             return Ok((true, None));
+        }
+        if let Some(dialog) = &self.dialog {
+            let code = if matches!(dialog, Dialog::History { .. }) {
+                match keys::action_for(k, &self.config.keybindings) {
+                    Some("remove") => KeyCode::Delete,
+                    Some("page") => KeyCode::PageDown,
+                    Some("page_back") => KeyCode::PageUp,
+                    _ => self.menu_key(k),
+                }
+            } else if k
+                .modifiers
+                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+            {
+                return Ok((false, None));
+            } else {
+                k.code
+            };
+            return Ok((false, self.dialog_key(code)));
         }
         if let Some(input) = self.token_input.as_mut() {
             match k.code {
@@ -805,7 +840,7 @@ impl App {
                         .modifiers
                         .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
                 {
-                    if self.text.len() < 512 {
+                    if self.text.len() + c.len_utf8() <= 512 {
                         self.text.push(c);
                     }
                 }
@@ -818,49 +853,15 @@ impl App {
             }
             return Ok((false, None));
         }
-        if self.input == Input::None && self.focus != Focus::Navigation {
+        let action = keys::action_for(k, &self.config.keybindings);
+        if self.focus != Focus::Navigation && action.is_none_or(|a| a == "lyrics_refresh") {
             match k.code {
-                KeyCode::Char('a')
-                    if self.selection_on_page()
-                        && matches!(
-                            self.screen,
-                            Screen::Search | Screen::Library | Screen::Playlists
-                        ) =>
-                {
-                    if let Some(playlist) = self.selected_playlist() {
-                        self.dialog_scroll = 0;
-                        self.playlist_dialog = Some(playlists::PlaylistDialog::Actions {
-                            playlist,
-                            selected: 0,
-                        });
-                    } else {
-                        self.open_album_actions();
-                    }
-                    return Ok((false, None));
-                }
                 KeyCode::Char('N') if self.screen == Screen::Playlists => {
                     self.playlist_name(false);
                     return Ok((false, None));
                 }
                 KeyCode::Char('S') if matches!(self.screen, Screen::Playlists | Screen::Queue) => {
                     self.playlist_name(true);
-                    return Ok((false, None));
-                }
-                KeyCode::Char('A')
-                    if self.screen == Screen::Playlists && self.selection_on_page() =>
-                {
-                    if let Some(playlist) = self.selected_playlist() {
-                        if playlist.can_edit {
-                            self.playlist_confirm(
-                                ipc::PlaylistWriteSource::Queue {
-                                    revision: self.revision(),
-                                },
-                                crate::catalog::playlist_write::WriteAction::Add { playlist },
-                            );
-                        } else {
-                            self.note = "This playlist is read-only".into();
-                        }
-                    }
                     return Ok((false, None));
                 }
                 KeyCode::Char('u') if self.screen == Screen::Queue => {
@@ -908,7 +909,6 @@ impl App {
                 _ => {}
             }
         }
-        let action = keys::action_for(k, &self.config.keybindings);
         if self.screen == Screen::Equalizer
             && k.modifiers.is_empty()
             && self.focus != Focus::Navigation
@@ -1111,30 +1111,13 @@ impl App {
                     }
                 }
             }
-            Some("enqueue" | "play_next") if self.selection_on_page() => {
-                if let Some(track) = self.items.get(self.selected).cloned() {
-                    req = Some(if track.kind == "library-playlists" {
-                        self.playlist_request(
-                            self.selected_playlist().expect("playlist row"),
-                            if action == Some("play_next") {
-                                ipc::ContextAction::PlayNext
-                            } else {
-                                ipc::ContextAction::Append
-                            },
-                        )
-                    } else if track.kind == "albums" {
-                        self.album_request(
-                            self.selected_album().expect("album selected"),
-                            if action == Some("play_next") {
-                                ipc::AlbumAction::PlayNext
-                            } else {
-                                ipc::AlbumAction::Append
-                            },
-                        )
-                    } else {
-                        self.song_request(track, if action == Some("play_next") { 3 } else { 1 })
-                    });
+            Some(shortcut @ ("enqueue" | "play_next"))
+                if self.focus == Focus::Content && self.catalog_screen() =>
+            {
+                if self.catalog_selection_hidden() {
+                    return Ok((false, self.reveal_selection()));
                 }
+                req = self.quick_action(shortcut);
             }
             Some("remove") if self.screen == Screen::Queue && self.selection_on_page() => {
                 req = self.checked_queue_edit(self.queue_offset + self.selected, None)
@@ -1341,11 +1324,15 @@ impl App {
                         "Catalog result limit reached · {} results",
                         self.items.len()
                     )
+                } else if self.viewport.width < 90 {
+                    format!("{} results · {}", self.items.len(), self.catalog_context)
                 } else {
                     format!(
-                        "{} results · {} · Enter actions/open · PgDn more",
+                        "{} results · {} · {} actions/open · {} more",
                         self.items.len(),
-                        self.catalog_context
+                        self.catalog_context,
+                        self.binding("select"),
+                        self.binding("page")
                     )
                 };
                 if !append {
@@ -1412,9 +1399,8 @@ impl App {
                     self.close_menu_after_scroll(r);
                 }
             }
-            Request::History => {
-                self.note = serde_json::from_value::<Vec<String>>(value)?.join("  ·  ")
-            }
+            Request::History | Request::DeleteHistory(_) => self.accept_history(value)?,
+            Request::ClearHistory => self.note = "Search history cleared".into(),
             Request::PlaylistWrite { .. } | Request::RetryPlaylistWrite => {
                 // Subscription owns write progress. A delayed acknowledgement can be
                 // older than a completed/uncertain event on the other socket.
@@ -1434,6 +1420,7 @@ impl App {
                     Request::Artwork(enabled) => self.config.artwork = *enabled,
                     Request::ArtworkStyle(style) => self.config.artwork_style = *style,
                     Request::Lyrics(enabled) => self.config.lyrics = *enabled,
+                    Request::SaveHistory(enabled) => self.config.save_history = *enabled,
                     Request::CatalogCountry(country) => {
                         self.config.catalog_country = country.clone()
                     }
@@ -1469,6 +1456,7 @@ impl App {
         self.render_album_menu(f, palette(&self.config));
         self.render_playlist_dialog(f, palette(&self.config));
         self.render_token_prompt(f, palette(&self.config));
+        self.render_dialog(f, palette(&self.config));
     }
 
     fn token_area(area: Rect) -> Rect {
@@ -1620,7 +1608,7 @@ impl App {
         let play = s.map(|s| &s.playback);
         let track = play.and_then(|s| s.track.as_ref());
         let label = track.map_or_else(
-            || "Nothing playing  ·  / Search".into(),
+            || format!("Nothing playing  ·  {} Search", self.binding("search")),
             |t| {
                 format!(
                     "{}  {} — {}",
@@ -1679,7 +1667,16 @@ impl App {
                 }
             )
         } else {
-            format!(" {}", self.status_message())
+            let message = self.status_message();
+            if message.is_empty() {
+                format!(
+                    " {} Help · {}history Recent searches",
+                    self.binding("help"),
+                    self.command_key()
+                )
+            } else {
+                format!(" {message}")
+            }
         };
         f.render_widget(
             Paragraph::new(text).style(Style::default().fg(p.accent).bg(p.panel)),
@@ -1711,7 +1708,7 @@ impl App {
     fn detail_paragraph(&self) -> Paragraph<'static> {
         let s = self.status.as_ref();
         let mut info = format!(
-            "SESSION\n\n{}\n\nQueue: {} tracks\nRepeat: {:?}\nShuffle: {}\n\n{}\n\n:login   Save token\n:profile Change resources\n:sleep   Sleep timer\n\nTab  Switch focus\nj/k  Navigate\n?    Help",
+            "SESSION\n\n{}\n\nQueue: {} tracks\nRepeat: {:?}\nShuffle: {}\n\n{}\n\n{}login Save token\n{}profile Change resources\n{}sleep Sleep timer\n\n{} Switch focus\n{} Help",
             if s.is_some_and(|s| s.playback.authorized) {
                 "Apple Music authorized"
             } else {
@@ -1725,14 +1722,29 @@ impl App {
             } else if self.token_stored {
                 "Token saved locally · account unverified"
             } else {
-                "L  Enter Music User Token"
-            }
+                "Music User Token missing"
+            },
+            self.command_key(),
+            self.command_key(),
+            self.command_key(),
+            self.binding("focus"),
+            self.binding("help")
         );
         if matches!(self.screen, Screen::Search) {
             let item = self.displayed_track();
             info = format!(
-                "APPLE MUSIC\n\n{}\n\nEnter / →: actions or open\n←: previous results / menu\nPgUp / PgDn: pages\n\nStore link:\n{}\n\nChoose Play for native audio",
+                "APPLE MUSIC\n\n{}\n{}\n{}\n{}\n\n{}\n\n{} Actions / open\n{} Back\n{} / {} Pages\n\nStore link:\n{}\n\nChoose Play for native audio",
+                item.map_or("", |t| &t.title),
+                item.map_or("", |t| &t.artist),
+                item.map_or("", |t| &t.album),
+                item.filter(|t| t.duration_ms > 0)
+                    .map(|t| time(t.duration_ms as f64 / 1000.))
+                    .unwrap_or_default(),
                 self.catalog_context,
+                self.binding("select"),
+                self.binding("back"),
+                self.binding("page_back"),
+                self.binding("page"),
                 item.and_then(|t| t.url.as_deref())
                     .unwrap_or("Select a result")
             );
@@ -1793,7 +1805,7 @@ impl App {
         if self.catalog_screen() {
             let title = if self.screen == Screen::Queue {
                 format!(
-                    "QUEUE · shuffle {} · repeat {:?} · next #{}\nEnter actions · PgUp/PgDn pages · :clear upcoming · u Undo · :stop",
+                    "QUEUE · shuffle {} · repeat {:?} · next #{}\n{} actions · {}/{} pages · {}clear upcoming · u Undo · {}stop",
                     if self.status.as_ref().is_some_and(|s| s.shuffle) {
                         "on"
                     } else {
@@ -1805,31 +1817,15 @@ impl App {
                     self.status
                         .as_ref()
                         .and_then(|s| s.next_entry_id)
-                        .map_or("—".into(), |id| id.to_string())
-                )
-            } else if self.kind.starts_with("open:library-playlists:") {
-                "PLAYLIST TRACKS · a Whole playlist actions · Enter Song actions".into()
-            } else if self.screen == Screen::Playlists {
-                format!(
-                    "{} · a Actions · N New · S Save queue · A Add queue · F5 Refresh",
-                    if self.playlist_target.is_some() {
-                        "CHOOSE EDITABLE DESTINATION"
-                    } else {
-                        "MY PLAYLISTS"
-                    }
-                )
-            } else if self.kind.starts_with("open:albums:") {
-                "ALBUM TRACKS · a Album actions (whole album) · Enter Song actions".into()
-            } else if self.kind.starts_with("open:artists:") {
-                "ARTIST ALBUMS".into()
-            } else if matches!(self.screen, Screen::Search) {
-                format!(
-                    "SEARCH  {}  ·  {}",
-                    ["songs", "albums", "artists", "My library"][self.search_type],
-                    format_args!("{} · a Album actions", self.query)
+                        .map_or("—".into(), |id| id.to_string()),
+                    self.binding("select"),
+                    self.binding("page_back"),
+                    self.binding("page"),
+                    self.command_key(),
+                    self.command_key()
                 )
             } else {
-                self.kind.to_uppercase()
+                self.catalog_heading()
             };
             let write = self
                 .status
@@ -1874,106 +1870,18 @@ impl App {
                 );
                 return;
             }
-            let rows: Vec<_> = range
+            let rows = range
                 .map(|i| {
-                    let t = &self.items[i];
-                    ListItem::new(Line::from(vec![
-                        Span::styled(
-                            format!(
-                                "{} {:>3}  ",
-                                if selected && i == self.selected {
-                                    "›"
-                                } else if self.screen == Screen::Queue
-                                    && self
-                                        .status
-                                        .as_ref()
-                                        .and_then(|s| s.current_entry_id)
-                                        .is_some_and(|id| {
-                                            self.queue_rows
-                                                .get(i)
-                                                .is_some_and(|row| row.entry_id == id)
-                                        })
-                                {
-                                    "▶"
-                                } else {
-                                    " "
-                                },
-                                i + 1 + self.row_offset()
-                            ),
-                            Style::default().fg(p.muted),
-                        ),
-                        Span::raw(if self.screen == Screen::Queue {
-                            self.queue_rows
-                                .get(i)
-                                .map(|e| {
-                                    if self.status.as_ref().and_then(|s| s.current_entry_id)
-                                        == Some(e.entry_id)
-                                    {
-                                        "[now] ".into()
-                                    } else if let Some(rank) =
-                                        self.queue_upcoming.get(&e.entry_id).copied()
-                                    {
-                                        format!("[next {rank}] ")
-                                    } else {
-                                        "[past] ".into()
-                                    }
-                                })
-                                .unwrap_or_default()
-                        } else {
-                            String::new()
-                        }),
-                        Span::raw(format!(
-                            "{}{}  ",
-                            if t.kind == "library-playlists" {
-                                format!(
-                                    "{} [{}]",
-                                    t.title,
-                                    if t.can_edit == Some(true) {
-                                        "editable"
-                                    } else {
-                                        "read-only"
-                                    }
-                                )
-                            } else {
-                                t.title.clone()
-                            },
-                            if self.screen == Screen::Queue {
-                                self.queue_rows
-                                    .get(i)
-                                    .map(|e| {
-                                        format!(
-                                            " · [{} {} {}] #{}",
-                                            e.context.provider,
-                                            e.context.storefront,
-                                            e.context.title,
-                                            e.entry_id
-                                        )
-                                    })
-                                    .unwrap_or_default()
-                            } else {
-                                String::new()
-                            }
-                        )),
-                        Span::styled(
-                            format!(
-                                "{}  {}",
-                                t.artist,
-                                if t.duration_ms > 0 {
-                                    time(t.duration_ms as f64 / 1000.0)
-                                } else {
-                                    String::new()
-                                }
-                            ),
-                            Style::default().fg(p.muted),
-                        ),
-                    ]))
-                    .style(if selected && i == self.selected {
+                    let active = selected && i == self.selected;
+                    let label =
+                        self.catalog_row(i, active, usize::from(list.width.saturating_sub(1)));
+                    ListItem::new(label).style(if active {
                         Style::default().bg(p.panel).fg(p.accent).bold()
                     } else {
                         Style::default().fg(p.fg)
                     })
                 })
-                .collect();
+                .collect::<Vec<_>>();
             f.render_widget(List::new(rows), list);
             scroll::indicator(f, list, first, maximum, p);
             return;
@@ -1987,43 +1895,32 @@ impl App {
         );
     }
 
-    fn help_paragraph(&self) -> Paragraph<'static> {
-        let mut text = String::from("HELP · YOUR BINDINGS\n\n");
-        for (action, default) in keys::DEFAULTS {
-            let key = self
-                .config
-                .keybindings
-                .get(*action)
-                .map_or(*default, String::as_str);
-            text.push_str(&format!("{key:<12}{action}   "));
-            if text.lines().last().is_some_and(|line| line.len() > 65) {
-                text.push('\n');
-            }
-        }
-        text.push_str(concat!(
-            "\n\n←/Esc menu · ↑/↓ choose · Enter/→ open · Tab cycles focus.\n",
-            "Wheel scrolls the panel under the pointer. Click a song for Song Actions.\n",
-            "Wheel over the menu chooses an option. Wheel over the exposed list closes the menu and scrolls.\n",
-            "When a selection is offscreen, Enter brings it back. Press Enter again for actions.\n",
-            "Albums: Enter opens; a opens whole-album actions. Settings: ↑/↓ then Enter changes a value.\n",
-            "Search: Tab/F2 changes songs/albums/artists/My library. PgUp/PgDn changes pages.\n",
-            "EQ: e opens; ↑/↓ selects; ←/→ edits; b bypasses; r resets.\n",
-            "← returns from an album or lyrics to previous results. Alt-←/→ seeks.\n",
-            "Queue: Delete removes and advances; J/K reorder; :clear upcoming; u Undo.\n",
-            "Commands: :stop :undo :cancel :retry :login :logout :profile MODE :theme NAME\n",
-            ":sleep MINUTES :history :queue :audio :help\n",
-            "Ctrl-C always exits. ~/.config/rustune/config.toml customizes bindings."
-        ));
-        scroll::paragraph(text)
-    }
-
     fn scroll_help(&mut self, area: Rect, direction: Direction) {
         self.help_scroll =
             scroll::text_offset(self.help_paragraph(), area, self.help_scroll, direction);
     }
 
     fn empty_paragraph(&self) -> Paragraph<'static> {
+        let login = self.binding("login");
+        let private = crate::catalog::playlist::private_kind(&self.kind);
+        if private
+            && !self.token_stored
+            && self.account_generation.is_none()
+            && self.browse_state != BrowseState::Ready
+        {
+            return scroll::paragraph(format!(
+                "No Music User Token saved. {login} Log in to open this view."
+            ));
+        }
         let text = match (self.screen, self.browse_state) {
+            (_, BrowseState::Rejected) => {
+                return scroll::paragraph(format!(
+                    "Apple rejected access. {login} Update your Music User Token."
+                ));
+            }
+            (_, BrowseState::Failed) if private => {
+                "Could not reach your library. Check your connection. R retries."
+            }
             (Screen::Queue, _) if self.queue_request.is_some() => "Loading queue…",
             (Screen::Queue, _) if self.queue_retry.is_some() => {
                 "Could not load the queue. R retries."
@@ -2040,12 +1937,22 @@ impl App {
             (Screen::Playlists, BrowseState::Ready) => {
                 "No playlists available in your Apple Music library."
             }
-            (_, BrowseState::Ready) => "No results for this query. / edits your search.",
+            (_, BrowseState::Ready) => {
+                return scroll::paragraph(format!(
+                    "No results for this query. {} edits your search.",
+                    self.binding("search")
+                ));
+            }
             (Screen::Library | Screen::Playlists, _) => {
-                "An accepted Music User Token is required. Press L to enter a token, then reopen this view."
+                return scroll::paragraph(format!(
+                    "Music User Token saved locally. R checks access with Apple. {login} Edit token."
+                ));
             }
             _ => {
-                "Type a query and press Enter. Tab/F2 changes songs, albums, artists or My library."
+                return scroll::paragraph(format!(
+                    "{}\n\nTab/F2 changes songs, albums, artists or My library.",
+                    self.start_hint()
+                ));
             }
         };
         scroll::paragraph(text)
@@ -2182,7 +2089,9 @@ pub async fn run(config: Config, paths: Paths) -> Result<()> {
                     dirty=true;
                     let _publication = app.private_view_guard(&paths);
                     match event {
-                        Event::Paste(text)=>{if let Some(input)=app.token_input.as_mut(){input.append(&text);app.dialog_scroll=usize::MAX;}else if app.playlist_dialog.is_some(){app.playlist_paste(&text);}else if app.input!=Input::None && app.text.len()+text.len()<=512 {app.text.extend(text.chars().filter(|c|!c.is_control()));}},
+                        Event::Paste(text)=>{if let Some(Dialog::Country(code))=&mut app.dialog {
+                        if crate::config::valid_country(text.trim()){*code=text.trim().to_ascii_uppercase();}
+                    }else if let Some(input)=app.token_input.as_mut(){input.append(&text);app.dialog_scroll=usize::MAX;}else if app.playlist_dialog.is_some(){app.playlist_paste(&text);}else if app.input!=Input::None && app.text.len()+text.len()<=512 {app.text.extend(text.chars().filter(|c|!c.is_control()));}},
                         Event::Overflow=>{if let Some(input)=app.token_input.as_mut(){input.reject_paste();}app.note="Paste exceeds 16 KiB or is invalid. Ctrl-U clears token input.".into();},
                         Event::Key(k) if k.is_press()=>match app.key(k){Ok((quit,r))=>{if quit{break;}request=r;},Err(e)=>{app.note=e.to_string();app.input=Input::None;}},
                         Event::Mouse(m) if !matches!(m.kind, MouseEventKind::Down(_)) || drawn_click_layout.as_ref() == Some(&app.click_layout()) => {
@@ -2233,7 +2142,16 @@ pub async fn run(config: Config, paths: Paths) -> Result<()> {
                         app.dispatch(&jobs, request);
                     }},Err(e)=>{
                         app.request_failed(&r);
-                        app.note = if matches!(r, Request::Browse { .. } | Request::QueuePage { .. }) {
+                        if matches!(&r, Request::Browse {kind,..} if crate::catalog::playlist::private_kind(kind)) &&
+                            e.to_string().contains(crate::catalog::ACCESS_REJECTED) {
+                            app.browse_state=BrowseState::Rejected;
+                            app.note=format!("Apple rejected access · {} Update token",app.binding("login"));
+                            continue;
+                        }
+                        app.note = if matches!(&r, Request::Browse {kind,..} if crate::catalog::playlist::private_kind(kind)) &&
+                            !app.token_stored && app.account_generation.is_none(){
+                            format!("{} Log in to use Apple Music library features",app.binding("login"))
+                        } else if matches!(r, Request::Browse { .. } | Request::QueuePage { .. }) {
                             format!("{e} · R retry")
                         } else {
                             e.to_string()

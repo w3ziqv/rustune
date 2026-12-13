@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Press `a` to append a song from search results or `A` to play it next.
+  Enter opens the song menu. Album and playlist actions still use `a`.
+- Browse public search history with `:history`. Edit a query, remove one
+  entry, pause recording or confirm clearing the list.
+- Group Settings into four sections. Click rows, enter a two-letter public
+  catalog country and confirm local token removal. Help uses one shortcut
+  per line and omits the inactive visualizer.
+- Explain what goes to LRCLIB when enabling lyrics. Cancel pending lookups
+  when lyrics are disabled, including fallback searches.
 - Choose Auto, Pixelated or Smooth under Settings → Artwork style. New
   profiles use Auto. Existing profiles keep their style. Settings shows
   which graphics protocol the current terminal can use.

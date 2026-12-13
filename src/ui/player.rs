@@ -112,11 +112,18 @@ pub(super) fn render(app: &App, f: &mut Frame, area: Rect, p: Palette) {
         if let Some(image) = result.and_then(|r| r.image.as_ref()) {
             f.render_widget(ratatui_image::Image::new(image), cover);
         } else {
+            let empty;
             let error = app.smooth_error(cover.as_size());
             let text = if let Some(message) = &error {
                 message.as_str()
             } else if app.displayed_track().is_none() {
-                "\nRUSTUNE\n\nNothing playing\n\n← Menu · → Controls\n/  Public search"
+                empty = format!(
+                    "\nRUSTUNE\n\nNothing playing\n\n{} Menu · {} Controls\n{} Public search",
+                    app.binding("menu_left"),
+                    app.binding("menu_right"),
+                    app.binding("search")
+                );
+                &empty
             } else if key.is_none() {
                 "\nNo artwork reported"
             } else if result.is_some() {
@@ -277,7 +284,7 @@ fn lyrics_state(app: &App) -> Result<&std::sync::Arc<crate::lyrics::Lyrics>, &'s
     let message = if !app.config.lyrics {
         Some("Lyrics disabled in config.")
     } else if request.is_none() {
-        Some("Play a track to load lyrics.\n\nL Login · / Search")
+        Some("Play a track or preview lyrics from Song Actions.")
     } else {
         match result.map(|r| &r.state) {
             None => Some("Loading lyrics from LRCLIB…"),

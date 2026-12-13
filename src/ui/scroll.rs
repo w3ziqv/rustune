@@ -326,7 +326,7 @@ impl App {
         let main = navigation::layout(self.viewport, self.screen).main;
         let height = usize::from(self.catalog_areas(main)[1].height);
         let visible = if self.screen == Screen::Settings {
-            self.settings_range(self.settings_areas(main)[1], self.settings_rows().len())
+            self.settings_range(self.settings_areas(main)[1], settings::ROWS.len())
         } else {
             self.list_range(height)
         };
@@ -339,11 +339,21 @@ impl App {
             };
         } else {
             let count = if self.screen == Screen::Settings {
-                self.settings_rows().len()
+                settings::ROWS.len()
             } else {
                 self.items.len()
             };
             self.selected = direction.step(self.selected, count.saturating_sub(1));
+        }
+        if self.screen == Screen::Settings
+            && matches!(
+                settings::ROWS.get(self.selected),
+                Some(settings::Setting::Section(_))
+            )
+        {
+            self.selected = direction
+                .step(self.selected, settings::ROWS.len() - 1)
+                .max(1);
         }
         self.list_view.selection = None;
         self.list_view.top = None;
@@ -450,7 +460,13 @@ impl App {
 
 impl App {
     pub(super) fn settings_areas(&self, area: Rect) -> [Rect; 2] {
-        let heading = area.height.saturating_sub(1).min(3);
+        // Keep at least three selectable rows in a short terminal when possible.
+        let heading = match area.height {
+            0 | 1 => 0,
+            2..=6 => 1,
+            7..=12 => 2,
+            _ => 3,
+        };
         Layout::vertical([Constraint::Length(heading), Constraint::Fill(1)]).areas(area)
     }
 
@@ -466,12 +482,12 @@ impl App {
         let main = navigation::layout(self.viewport, self.screen).main;
         let body = self.settings_areas(main)[1];
         !self
-            .settings_range(body, self.settings_rows().len())
+            .settings_range(body, settings::ROWS.len())
             .contains(&self.selected)
     }
 
     pub(super) fn scroll_settings(&mut self, area: Rect, direction: Direction) {
-        let count = self.settings_rows().len();
+        let count = settings::ROWS.len();
         self.list_view.top = Some(direction.step(
             self.settings_range(area, count).start,
             count.saturating_sub(usize::from(area.height)),

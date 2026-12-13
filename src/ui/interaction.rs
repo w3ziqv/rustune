@@ -43,26 +43,159 @@ pub(super) struct SongActions {
     /// closes this menu; failures, retries and view changes keep it open.
     pending_scroll: Option<Box<Request>>,
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Intent {
+    Append,
+    Play,
+    Next,
+}
+
+#[derive(Clone, Copy)]
+enum SongAction {
+    Lyrics,
+    Song(Intent),
+    PlayEntry,
+    Remove,
+    MoveUp,
+    MoveDown,
+    AddToPlaylist,
+}
+impl SongAction {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Lyrics => "Lyrics",
+            Self::Song(Intent::Append) => "Append to end",
+            Self::Song(Intent::Play) => "Play song — replaces queue",
+            Self::Song(Intent::Next) => "Play next (FIFO)",
+            Self::PlayEntry => "Play",
+            Self::Remove => "Remove and advance (if current)",
+            Self::MoveUp => "Move up",
+            Self::MoveDown => "Move down",
+            Self::AddToPlaylist => "Add song to Apple playlist…",
+        }
+    }
+}
 impl SongActions {
-    fn labels(&self) -> &'static [&'static str] {
+    fn actions(&self) -> &'static [SongAction] {
+        use SongAction::*;
         if self.queue_index.is_some() {
-            &[
-                "Lyrics",
-                "Play",
-                "Remove and advance (if current)",
-                "Move up",
-                "Move down",
-                "Add song to Apple playlist…",
-            ]
+            &[Lyrics, PlayEntry, Remove, MoveUp, MoveDown, AddToPlaylist]
         } else {
             &[
-                "Lyrics",
-                "Append to end",
-                "Play song — replaces queue",
-                "Play next (FIFO)",
-                "Add song to Apple playlist…",
+                Lyrics,
+                Song(Intent::Append),
+                Song(Intent::Play),
+                Song(Intent::Next),
+                AddToPlaylist,
             ]
         }
+    }
+    pub(super) fn click(&mut self, area: Rect, point: ratatui::layout::Position) -> bool {
+        let actions = scroll::menu_rows(Self::block().inner(area))[1];
+        if !actions.contains(point) || point.x + 1 >= actions.right() {
+            return false;
+        }
+        let Some(index) = visible_range(self.selected, self.actions().len(), actions.height.into())
+            .nth((point.y - actions.y).into())
+        else {
+            return false;
+        };
+        self.selected = index;
+        true
+    }
+    fn block() -> Block<'static> {
+        Block::bordered()
+            .title(" SONG ACTIONS ")
+            .padding(Padding::horizontal(1))
+    }
+}
+/// A shortcut can mean a song edit or a collection menu, depending on the row.
+#[derive(Clone, Copy)]
+pub(super) enum QuickAction {
+    Append,
+    PlayNext,
+    AlbumMenu,
+    AlbumNext,
+    PlaylistMenu,
+    AddQueue,
+}
+impl QuickAction {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Append => "Append to end",
+            Self::PlayNext | Self::AlbumNext => "Play next",
+            Self::AlbumMenu => "Album actions",
+            Self::PlaylistMenu => "Playlist actions",
+            Self::AddQueue => "Add queue",
+        }
+    }
+}
+
+impl App {
+    pub(super) fn shortcut(&self, key: &str) -> Option<QuickAction> {
+        use QuickAction::*;
+        if self.playlist_target.is_some() {
+            return None;
+        }
+        // Collection actions are already valid while the first page loads.
+        let kind = self.items.get(self.selected).map(|t| t.kind.as_str());
+        match (key, kind) {
+            ("enqueue", _) if self.playlist_view.is_some() => Some(PlaylistMenu),
+            ("enqueue", _) if self.album_view.is_some() => Some(AlbumMenu),
+            ("enqueue", Some("library-playlists")) => Some(PlaylistMenu),
+            ("play_next", Some("library-playlists")) => Some(AddQueue),
+            ("enqueue", Some("albums")) => Some(AlbumMenu),
+            ("play_next", Some("albums")) => Some(AlbumNext),
+            ("enqueue", Some("songs" | "library-songs")) => Some(Append),
+            ("play_next", Some("songs" | "library-songs")) => Some(PlayNext),
+            _ => None,
+        }
+    }
+    pub(super) fn quick_action(&mut self, shortcut: &str) -> Option<Request> {
+        use QuickAction::*;
+        let action = self.shortcut(shortcut)?;
+        match action {
+            Append | PlayNext => Some(self.song_request(
+                self.items.get(self.selected)?.clone(),
+                if matches!(action, Append) {
+                    Intent::Append
+                } else {
+                    Intent::Next
+                },
+            )),
+            AlbumMenu => {
+                self.open_album_actions();
+                None
+            }
+            AlbumNext => {
+                Some(self.album_request(self.selected_album()?, ipc::AlbumAction::PlayNext))
+            }
+            PlaylistMenu => {
+                self.dialog_scroll = 0;
+                self.playlist_dialog = Some(playlists::PlaylistDialog::Actions {
+                    playlist: self.selected_playlist()?,
+                    selected: 0,
+                });
+                None
+            }
+            AddQueue => {
+                let playlist = self.selected_playlist()?;
+                if playlist.can_edit {
+                    self.playlist_confirm(
+                        ipc::PlaylistWriteSource::Queue {
+                            revision: self.revision(),
+                        },
+                        crate::catalog::playlist_write::WriteAction::Add { playlist },
+                    );
+                } else {
+                    self.note = "This playlist is read-only".into();
+                }
+                None
+            }
+        }
+    }
+    pub(super) fn song_selection(&self) -> Option<usize> {
+        self.song_actions.as_ref().map(|m| m.selected)
     }
 }
 impl App {
@@ -257,12 +390,12 @@ impl App {
     pub(super) fn song_menu_area(&self, area: Rect) -> Option<Rect> {
         self.song_actions
             .as_ref()
-            .map(|menu| scroll::centered(area, 80, menu.labels().len() as u16 + 6))
+            .map(|menu| scroll::centered(area, 80, menu.actions().len() as u16 + 6))
     }
 
     pub(super) fn scroll_song_menu(&mut self, direction: Direction) {
         if let Some(menu) = &mut self.song_actions {
-            menu.selected = direction.step(menu.selected, menu.labels().len() - 1);
+            menu.selected = direction.step(menu.selected, menu.actions().len() - 1);
         }
     }
 
@@ -381,7 +514,8 @@ impl App {
                     self.note = "Queue changed; select the song again".into();
                     return (false, None);
                 }
-                if menu.selected == 0 {
+                let action = menu.actions()[menu.selected];
+                if matches!(action, SongAction::Lyrics) {
                     self.remember_view();
                     self.inspected_track = Some(menu.track);
                     self.go(Screen::Lyrics);
@@ -390,7 +524,7 @@ impl App {
                     && self.queue_view_revision != Some(menu.revision)
                 {
                     self.note = "Refresh Queue before editing".into();
-                } else if menu.selected == if menu.queue_index.is_some() { 5 } else { 4 } {
+                } else if matches!(action, SongAction::AddToPlaylist) {
                     let source = if let Some(entry_id) = menu.entry_id {
                         ipc::PlaylistWriteSource::Entry {
                             revision: menu.revision,
@@ -408,19 +542,21 @@ impl App {
                         self.note = "Refresh Queue before editing".into();
                         return (false, None);
                     };
-                    let action = match menu.selected {
-                        1 => Some(ipc::QueueAction::PlayEntry { entry_id }),
-                        2 => Some(ipc::QueueAction::RemoveAndAdvance { entry_id }),
-                        3 if index > 0 => Some(ipc::QueueAction::MoveBy {
+                    let action = match action {
+                        SongAction::PlayEntry => Some(ipc::QueueAction::PlayEntry { entry_id }),
+                        SongAction::Remove => Some(ipc::QueueAction::RemoveAndAdvance { entry_id }),
+                        SongAction::MoveUp if index > 0 => Some(ipc::QueueAction::MoveBy {
                             entry_id,
                             delta: -1,
                         }),
-                        4 => Some(ipc::QueueAction::MoveBy { entry_id, delta: 1 }),
+                        SongAction::MoveDown => {
+                            Some(ipc::QueueAction::MoveBy { entry_id, delta: 1 })
+                        }
                         _ => None,
                     };
                     return (false, action.map(|a| ipc::queue_action(menu.revision, a)));
-                } else {
-                    return (false, Some(self.song_request(menu.track, menu.selected)));
+                } else if let SongAction::Song(intent) = action {
+                    return (false, Some(self.song_request(menu.track, intent)));
                 }
             }
             _ => {}
@@ -445,187 +581,21 @@ impl App {
             },
         )
     }
-    pub(super) fn settings_rows(&self) -> Vec<String> {
-        let status = self.status.as_ref();
-        vec![
-            format!(
-                "Music User Token: {} · Enter to edit",
-                if self.token_stored {
-                    "saved locally"
-                } else {
-                    "not saved"
-                }
-            ),
-            "Remove saved token".into(),
-            format!("Theme: {}", self.config.theme),
-            format!(
-                "Resources: {:?}",
-                status.map_or(self.config.performance, |s| s.profile)
-            ),
-            format!(
-                "Artwork: {}",
-                if self.config.artwork { "on" } else { "off" }
-            ),
-            format!("Lyrics: {}", if self.config.lyrics { "on" } else { "off" }),
-            format!(
-                "Public catalog country: {}",
-                status.map_or(self.config.catalog_country.as_str(), |s| s
-                    .catalog_country
-                    .as_str())
-            ),
-            format!("Queue shuffle: {}", status.is_some_and(|s| s.shuffle)),
-            format!(
-                "Queue repeat: {:?}",
-                status.map_or(crate::model::Repeat::Off, |s| s.repeat)
-            ),
-            "Search history".into(),
-            format!(
-                "Artwork style: {}",
-                self.graphics.style_label(
-                    &self.config,
-                    player::cover_size(self, self.viewport).unwrap_or(artwork::COVER_SIZE)
-                )
-            ),
-            "Equalizer".into(),
-            "Audio information".into(),
-            "Help".into(),
-            "Quit".into(),
-        ]
-    }
-    pub(super) fn settings_action(&mut self) -> (bool, Option<Request>) {
-        let request = match self.selected {
-            0 => {
-                self.dialog_scroll = 0;
-                self.token_input = Some(TokenInput::default());
-                None
-            }
-            1 => {
-                self.auth_job = Some(LocalAuth::Remove);
-                None
-            }
-            2 => {
-                let themes = [
-                    "graphite",
-                    "monochrome",
-                    "tokyo_night",
-                    "nord",
-                    "gruvbox",
-                    "dark",
-                    "light",
-                    "catppuccin_mocha",
-                    "catppuccin_latte",
-                    "custom",
-                ];
-                let i = themes
-                    .iter()
-                    .position(|name| *name == self.config.theme)
-                    .unwrap_or(0);
-                Some(Request::Theme(themes[(i + 1) % themes.len()].into()))
-            }
-            3 => Some(Request::Profile(
-                match self
-                    .status
-                    .as_ref()
-                    .map_or(self.config.performance, |s| s.profile)
-                {
-                    PerformanceMode::Minimal => PerformanceMode::Balanced,
-                    PerformanceMode::Balanced => PerformanceMode::Enhanced,
-                    PerformanceMode::Enhanced => PerformanceMode::Minimal,
-                },
-            )),
-            4 => Some(Request::Artwork(!self.config.artwork)),
-            5 => Some(Request::Lyrics(!self.config.lyrics)),
-            6 => {
-                let countries = ["PL", "US", "GB", "DE", "FR", "JP"];
-                let country = self
-                    .status
-                    .as_ref()
-                    .map_or(self.config.catalog_country.as_str(), |s| {
-                        s.catalog_country.as_str()
-                    });
-                let i = countries.iter().position(|c| *c == country).unwrap_or(0);
-                Some(Request::CatalogCountry(
-                    countries[(i + 1) % countries.len()].into(),
-                ))
-            }
-            7 => Some(Request::Shuffle),
-            8 => Some(Request::Repeat),
-            9 => Some(Request::History),
-            10 => Some(Request::ArtworkStyle(match self.config.artwork_style {
-                crate::config::ArtworkStyle::Auto => crate::config::ArtworkStyle::Pixelated,
-                crate::config::ArtworkStyle::Pixelated => crate::config::ArtworkStyle::Smooth,
-                crate::config::ArtworkStyle::Smooth => crate::config::ArtworkStyle::Auto,
-            })),
-            11 => {
-                self.go(Screen::Equalizer);
-                None
-            }
-            12 => {
-                self.go(Screen::AudioInfo);
-                None
-            }
-            13 => {
-                self.go(Screen::Help);
-                None
-            }
-            14 => return (true, None),
-            _ => None,
-        };
-        (false, request)
-    }
-    pub(super) fn render_settings(&self, f: &mut Frame, area: Rect, p: Palette) {
-        let [heading, body] = self.settings_areas(area);
-        f.render_widget(
-            Paragraph::new(concat!(
-                "SETTINGS · Rustune v",
-                env!("CARGO_PKG_VERSION"),
-                "\n",
-                env!("CARGO_PKG_REPOSITORY"),
-                "\n↑/↓ choose · Enter/→ change · ←/Esc menu"
-            )),
-            heading,
-        );
-        let rows = self.settings_rows();
-        let range = self.settings_range(body, rows.len());
-        let start = range.start;
-        let items = range
-            .map(|i| {
-                ListItem::new(format!(
-                    "{} {}",
-                    if i == self.selected { "›" } else { " " },
-                    rows[i]
-                ))
-                .style(if i == self.selected {
-                    Style::default().fg(p.fg).bg(p.bg).bold().underlined()
-                } else {
-                    Style::default().fg(p.fg)
-                })
-            })
-            .collect::<Vec<_>>();
-        f.render_widget(List::new(items), body);
-        scroll::indicator(
-            f,
-            body,
-            start,
-            rows.len().saturating_sub(body.height as usize),
-            p,
-        );
-    }
     pub(super) fn render_song_menu(&self, f: &mut Frame, p: Palette) {
         let Some(menu) = self.song_actions.as_ref() else {
             return;
         };
         let area = self.song_menu_area(f.area()).expect("song menu exists");
         f.render_widget(Clear, area);
-        let block = Block::bordered()
-            .title(" SONG ACTIONS ")
-            .style(Style::default().fg(p.fg).bg(p.bg))
-            .padding(Padding::horizontal(1));
+        let block = SongActions::block().style(Style::default().fg(p.fg).bg(p.bg));
         let inner = block.inner(area);
         f.render_widget(block, area);
         let [title, actions, hint] = scroll::menu_rows(inner);
-        f.render_widget(Paragraph::new(menu.track.title.as_str()), title);
-        let range = visible_range(menu.selected, menu.labels().len(), actions.height as usize);
+        f.render_widget(
+            Paragraph::new(track_summary(&menu.track, title.width.into())),
+            title,
+        );
+        let range = visible_range(menu.selected, menu.actions().len(), actions.height as usize);
         f.render_widget(
             List::new(
                 range
@@ -633,7 +603,7 @@ impl App {
                         ListItem::new(format!(
                             "{} {}",
                             if i == menu.selected { "›" } else { " " },
-                            menu.labels()[i]
+                            menu.actions()[i].label()
                         ))
                         .style(if i == menu.selected {
                             Style::default().fg(p.fg).bg(p.bg).bold().underlined()
@@ -645,10 +615,11 @@ impl App {
             ),
             actions,
         );
-        scroll::indicator(f, actions, menu.selected, menu.labels().len() - 1, p);
+        scroll::indicator(f, actions, menu.selected, menu.actions().len() - 1, p);
         let playback = if self.status.as_ref().is_some_and(|s| !s.start_available) {
             format!(
-                "Playback unavailable · Esc then {}audio",
+                "Playback unavailable · {} then {}audio",
+                self.binding("back"),
                 self.command_key()
             )
         } else {
@@ -656,7 +627,13 @@ impl App {
         };
         f.render_widget(
             Paragraph::new(vec![
-                Line::from("↑/↓ or wheel · Enter confirm · Esc back"),
+                Line::from(format!(
+                    "{} / {} or wheel · {} confirm · {} back",
+                    self.binding("up"),
+                    self.binding("down"),
+                    self.binding("select"),
+                    self.binding("back")
+                )),
                 Line::from(playback),
             ]),
             hint,

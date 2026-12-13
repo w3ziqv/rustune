@@ -23,12 +23,14 @@ fn arrow_keys_move_focused_navigation_and_open_search() {
 fn settings_are_actionable_using_arrows_and_enter() {
     let mut app = App::new(Config::default());
     app.go(Screen::Settings);
-    press(&mut app, KeyCode::Down);
-    press(&mut app, KeyCode::Down);
-    assert!(
-        matches!(press(&mut app, KeyCode::Enter), Some(Request::Theme(_))),
-        "third settings row changes theme"
-    );
+    for _ in 0..10 {
+        press(&mut app, KeyCode::Down);
+    }
+    assert_eq!(settings::ROWS[app.selected], settings::Setting::Theme);
+    assert!(matches!(
+        press(&mut app, KeyCode::Enter),
+        Some(Request::Theme(_))
+    ));
 }
 #[test]
 fn song_actions_allow_queueing_without_attempting_playback() {
@@ -485,7 +487,7 @@ fn search_from_playlist_discards_previous_context_before_playing_result() {
             kind: "songs".into(),
             ..Default::default()
         },
-        2,
+        Intent::Play,
     );
     assert!(matches!(
         request,
@@ -811,7 +813,7 @@ fn playlist_window_prefetches_and_preserves_duplicate_occurrences() {
     assert!(press(&mut app, KeyCode::Down).is_none());
     assert_eq!(app.playlist_range(30), 26..51);
     assert_eq!(app.items[49].id, app.items[50].id);
-    let selected = app.song_request(app.items[app.selected].clone(), 2);
+    let selected = app.song_request(app.items[app.selected].clone(), Intent::Play);
     assert!(matches!(
         selected,
         Request::Playlist {
@@ -1029,21 +1031,337 @@ fn artwork_settings_cycle_and_show_the_effective_session_protocol() {
     use crate::config::ArtworkStyle::{Auto, Pixelated, Smooth};
     let mut app = App::new(Config::default());
     app.go(Screen::Settings);
-    app.selected = 10;
+    app.selected = settings::ROWS
+        .iter()
+        .position(|row| *row == settings::Setting::CoverStyle)
+        .unwrap();
     for (label, next) in [
         ("Auto → Halfblocks", Pixelated),
         ("Pixelated", Smooth),
         ("Smooth → unavailable", Auto),
     ] {
-        assert_eq!(app.settings_rows()[10], format!("Artwork style: {label}"));
+        assert_eq!(
+            app.settings_rows()[app.selected],
+            format!("Artwork style: {label}")
+        );
         assert!(
             matches!(press(&mut app,KeyCode::Enter),Some(Request::ArtworkStyle(s)) if s == next)
         );
         app.config.artwork_style = next;
     }
     app.config.artwork = false;
-    assert!(app.settings_rows()[10].contains("off"));
+    assert!(app.settings_rows()[app.selected].contains("off"));
     app.config.artwork = true;
     app.config.performance = PerformanceMode::Minimal;
-    assert!(app.settings_rows()[10].contains("Minimal"));
+    assert!(app.settings_rows()[app.selected].contains("Minimal"));
+}
+
+#[test]
+fn song_shortcuts_use_the_configured_binding_and_never_steal_search_input() {
+    for shortcut in ['a', 'w'] {
+        let mut cfg = Config::default();
+        cfg.keybindings
+            .insert("enqueue".into(), shortcut.to_string());
+        let mut app = App::new(cfg);
+        assert!(press(&mut app, KeyCode::Char(shortcut)).is_none());
+        app.items.push(Track {
+            id: "one".into(),
+            kind: "songs".into(),
+            ..Default::default()
+        });
+        assert!(matches!(
+            press(&mut app, KeyCode::Char(shortcut)),
+            Some(Request::QueueAction {
+                action: ipc::QueueAction::Append { .. },
+                ..
+            })
+        ));
+        assert!(matches!(
+            press(&mut app, KeyCode::Char('A')),
+            Some(Request::QueueAction {
+                action: ipc::QueueAction::PlayNext { .. },
+                ..
+            })
+        ));
+        press(&mut app, KeyCode::Char('/'));
+        assert!(press(&mut app, KeyCode::Char(shortcut)).is_none());
+        assert_eq!(app.text, shortcut.to_string());
+    }
+}
+
+fn frame_text(app: &App) -> Vec<String> {
+    let Size { width, height } = app.viewport;
+    let mut term =
+        ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+    term.draw(|frame| app.render(frame)).unwrap();
+    let buffer = term.backend().buffer();
+    (0..height)
+        .map(|y| (0..width).map(|x| buffer[(x, y)].symbol()).collect())
+        .collect()
+}
+fn click_label(app: &mut App, label: &str) -> (bool, Option<Request>) {
+    let rows = frame_text(app);
+    let (row, line) = rows
+        .iter()
+        .enumerate()
+        .find(|(_, line)| line.contains(label))
+        .unwrap_or_else(|| panic!("missing {label}"));
+    let column = unicode_width::UnicodeWidthStr::width(line.split_once(label).unwrap().0);
+    app.mouse(crossterm::event::MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: column as u16,
+        row: row as u16,
+        modifiers: KeyModifiers::NONE,
+    })
+}
+
+#[test]
+fn settings_mouse_and_keyboard_agree_at_three_widths() {
+    use settings::Setting::*;
+    for (width, height) in [(60, 15), (98, 24), (142, 39)] {
+        let mut app = App::new(Config {
+            theme: "monochrome".into(),
+            ..Config::default()
+        });
+        app.viewport = Size::new(width, height);
+        app.go(Screen::Settings);
+        for (i, &row) in settings::ROWS.iter().enumerate() {
+            if matches!(row, Section(_)) {
+                continue;
+            }
+            assert_eq!(app.selected, i);
+            let label = app.settings_rows()[i].clone();
+            assert!(
+                frame_text(&app)
+                    .iter()
+                    .any(|line| line.contains(&format!("› {label}")))
+            );
+            match row {
+                History => {
+                    assert!(matches!(
+                        click_label(&mut app, "Search history").1,
+                        Some(Request::History)
+                    ));
+                    press(&mut app, KeyCode::Esc);
+                }
+                Shuffle => assert!(matches!(
+                    click_label(&mut app, "Queue shuffle").1,
+                    Some(Request::Shuffle)
+                )),
+                Artwork => assert!(matches!(
+                    click_label(&mut app, "Artwork:").1,
+                    Some(Request::Artwork(false))
+                )),
+                Audio => {
+                    click_label(&mut app, "Audio information");
+                    assert_eq!(app.screen, Screen::AudioInfo);
+                    press(&mut app, KeyCode::Esc);
+                    assert_eq!(app.selected, i);
+                }
+                _ => {}
+            }
+            press(&mut app, KeyCode::Down);
+        }
+        assert_eq!(settings::ROWS[app.selected], Quit);
+    }
+}
+
+#[test]
+fn history_is_scrollable_edits_without_submitting_and_deletes_by_value() {
+    let mut app = App::new(Config::default());
+    app.viewport = Size::new(60, 15);
+    let request = app.open_history();
+    let entries: Vec<_> = (0..50).map(|n| format!("Łódź 音楽 {n}")).collect();
+    app.accept(&request, serde_json::json!(entries)).unwrap();
+    press(&mut app, KeyCode::End);
+    assert!(
+        matches!(press(&mut app,KeyCode::Delete),Some(Request::DeleteHistory(t)) if t==entries[49])
+    );
+    assert!(press(&mut app, KeyCode::Delete).is_none());
+    app.accept(
+        &Request::DeleteHistory(entries[49].clone()),
+        serde_json::json!(&entries[..49]),
+    )
+    .unwrap();
+    assert!(press(&mut app, KeyCode::Enter).is_none());
+    assert!(app.input == Input::Search);
+    assert_eq!(app.text, entries[48]);
+    press(&mut app, KeyCode::Char('a'));
+    assert!(
+        matches!(press(&mut app,KeyCode::Enter),Some(Request::Browse{term,..}) if term==format!("{}a",entries[48]))
+    );
+    let request = app.open_history();
+    press(&mut app, KeyCode::Esc);
+    app.accept(&request, serde_json::json!(entries)).unwrap();
+    assert!(app.dialog.is_none());
+}
+
+#[test]
+fn confirmation_defaults_to_safety_and_country_input_is_public_only() {
+    let mut app = App::new(Config {
+        lyrics: false,
+        ..Default::default()
+    });
+    app.go(Screen::Settings);
+    app.text = "logout".into();
+    assert!(app.command().unwrap().is_none());
+    press(&mut app, KeyCode::Enter);
+    assert!(app.auth_job.is_none());
+    press(&mut app, KeyCode::Esc);
+    click_label(&mut app, "Remove saved token");
+    assert!(app.auth_job.is_none());
+    click_label(&mut app, "Y Remove");
+    assert!(matches!(app.auth_job.take(), Some(LocalAuth::Remove)));
+    click_label(&mut app, "Clear search history");
+    press(&mut app, KeyCode::Char('n'));
+    assert!(app.dialog.is_none());
+    click_label(&mut app, "Clear search history");
+    assert!(matches!(
+        press(&mut app, KeyCode::Char('y')),
+        Some(Request::ClearHistory)
+    ));
+    click_label(&mut app, "Lyrics via");
+    assert!(frame_text(&app).join(" ").contains("LRCLIB receives"));
+    assert!(matches!(
+        press(&mut app, KeyCode::Char('y')),
+        Some(Request::Lyrics(true))
+    ));
+    click_label(&mut app, "Public catalog country");
+    press(&mut app, KeyCode::Char('z'));
+    press(&mut app, KeyCode::Char('2'));
+    assert!(press(&mut app, KeyCode::Enter).is_none());
+    press(&mut app, KeyCode::Char('a'));
+    assert!(matches!(press(&mut app,KeyCode::Enter),Some(Request::CatalogCountry(c)) if c=="ZA"));
+}
+
+#[test]
+fn remapped_shortcuts_and_wide_metadata_fit_small_terminals() {
+    let mut cfg = Config::default();
+    for (action, key) in [
+        ("enqueue", "w"),
+        ("play_next", "W"),
+        ("search", "g"),
+        ("command", ";"),
+    ] {
+        cfg.keybindings.insert(action.into(), key.into());
+    }
+    let mut app = App::new(cfg);
+    app.viewport = Size::new(60, 15);
+    assert!(
+        frame_text(&app)
+            .join(" ")
+            .contains("g Search · Enter Show results · ;audio Playback setup")
+    );
+    let song = Track {
+        kind: "songs".into(),
+        id: "1".into(),
+        title: "星の音楽".repeat(12),
+        artist: "Łódź".into(),
+        album: "Koncert".into(),
+        ..Default::default()
+    };
+    let summary = track_summary(&song, 51);
+    assert!(unicode_width::UnicodeWidthStr::width(summary.as_str()) <= 51);
+    assert!(summary.contains("Łódź"));
+    app.items.push(song);
+    assert!(
+        frame_text(&app)
+            .join(" ")
+            .contains("w Append to end · W Play next")
+    );
+    assert!(press(&mut app, KeyCode::Char('a')).is_none());
+    assert!(app.album_actions.is_none());
+    press(&mut app, KeyCode::Enter);
+    assert!(frame_text(&app).join(" ").contains("Koncert"));
+    assert!(matches!(
+        click_label(&mut app, "Append to end").1,
+        Some(Request::QueueAction {
+            action: ipc::QueueAction::Append { .. },
+            ..
+        })
+    ));
+    app.go(Screen::Help);
+    app.viewport.height = 50;
+    let lines = frame_text(&app);
+    assert!(!lines.iter().any(|line| line.contains("visualizer")));
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("w ") && line.contains("Append song"))
+    );
+}
+
+#[test]
+fn remapped_collection_shortcut_keeps_the_track_and_collection_separate() {
+    let mut app = App::new(Config::default());
+    app.config.keybindings.insert("enqueue".into(), "w".into());
+    app.items.push(Track {
+        kind: "songs".into(),
+        id: "sample".into(),
+        ..Default::default()
+    });
+    app.album_view = Some(crate::catalog::album::AlbumRef {
+        id: "album".into(),
+        title: "Album".into(),
+        provider: "music".into(),
+        storefront: "pl".into(),
+    });
+    assert!(app.catalog_heading().contains("w Album actions"));
+    assert!(press(&mut app, KeyCode::Char('w')).is_none());
+    assert!(app.album_actions.is_some());
+    press(&mut app, KeyCode::Esc);
+    app.album_view = None;
+    app.screen = Screen::Playlists;
+    app.kind = "open:library-playlists:p.test".into();
+    app.playlist_view = Some(crate::catalog::playlist::PlaylistRef {
+        id: "p.test".into(),
+        title: "Playlist".into(),
+        storefront: "pl".into(),
+        can_edit: true,
+    });
+    assert!(app.catalog_heading().contains("w Playlist actions"));
+    assert!(press(&mut app, KeyCode::Char('w')).is_none());
+    assert!(matches!(
+        app.playlist_dialog,
+        Some(playlists::PlaylistDialog::Actions { .. })
+    ));
+    press(&mut app, KeyCode::Esc);
+    assert!(
+        matches!(press(&mut app,KeyCode::Char('A')),Some(Request::QueueAction{action:ipc::QueueAction::PlayNext{tracks,..},..}) if tracks.len()==1 && tracks[0].id=="sample")
+    );
+}
+
+#[test]
+fn library_explains_missing_credentials_rejection_network_and_empty_results() {
+    let mut app = App::new(Config::default());
+    app.go(Screen::Library);
+    app.browse_state = BrowseState::Failed;
+    assert!(
+        frame_text(&app)
+            .join(" ")
+            .contains("No Music User Token saved")
+    );
+    app.token_stored = true;
+    assert!(frame_text(&app).join(" ").contains("Check your connection"));
+    app.browse_state = BrowseState::Rejected;
+    assert!(frame_text(&app).join(" ").contains("Apple rejected access"));
+    app.browse_state = BrowseState::Ready;
+    assert!(
+        frame_text(&app)
+            .join(" ")
+            .contains("No songs in your Apple Music library")
+    );
+}
+
+#[test]
+fn narrow_queue_prioritizes_title_artist_rank_and_entry_id() {
+    let mut app = App::new(Config::default());
+    app.viewport = Size::new(60, 15);
+    let req = app.go(Screen::Queue).unwrap();
+    app.accept(&req,serde_json::json!({"items":[{"entry_id":71,"kind":"songs","id":"7","title":"Get Lucky","artist":"Daft Punk","context":{"provider":"music","title":"A very long title for a playlist","storefront":"pl"}}],"upcoming_ranks":{"71":1}})).unwrap();
+    let line = frame_text(&app)
+        .into_iter()
+        .find(|line| line.contains("[next 1]"))
+        .unwrap();
+    assert!(line.contains("Get Lucky") && line.contains("Daft Punk") && line.contains("#71"));
 }

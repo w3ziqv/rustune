@@ -42,6 +42,8 @@ impl Provider {
         let mut url = self.base.join(path).map_err(|_| LoadError::Invalid)?;
         url.query_pairs_mut()
             .extend_pairs(params.iter().map(|(k, v)| (*k, v.as_str())));
+        // Preserve the request budget even when the caller cancels an in-flight lookup.
+        self.next_request = Instant::now() + Duration::from_millis(250);
         let response = self.client.get(url).send().await;
         self.next_request = Instant::now() + Duration::from_millis(250);
         let mut response = response.map_err(|_| LoadError::Network)?;
@@ -275,5 +277,39 @@ mod tests {
         let (mut p,server)=server(vec!["HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 999999999\r\nConnection: close\r\n\r\n".into()]).await;
         assert!(matches!(p.lookup(&query()).await, Err(LoadError::TooLarge)));
         server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn disabling_lyrics_cancels_the_search_fallback() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut p = Provider::new().unwrap();
+        p.client = reqwest::Client::builder().no_proxy().build().unwrap();
+        p.base =
+            reqwest::Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let (jobs, _results, worker) = crate::lyrics::worker_with_provider(Some(p));
+        jobs.send(Some(crate::lyrics::LyricsRequest {
+            query: query(),
+            profile: crate::config::PerformanceMode::Balanced,
+        }))
+        .unwrap();
+        let (mut client, _) = tokio::time::timeout(Duration::from_secs(3), listener.accept())
+            .await
+            .unwrap()
+            .unwrap();
+        let mut buf = [0; 1024];
+        client.readable().await.unwrap();
+        assert!(client.read(&mut buf).await.unwrap() > 0);
+        jobs.send(None).unwrap();
+        let _ = client
+            .write_all(reply("404 Not Found", "", "").as_bytes())
+            .await;
+        assert!(
+            tokio::time::timeout(Duration::from_millis(650), listener.accept())
+                .await
+                .is_err(),
+            "disabled lyrics must not initiate a second request"
+        );
+        drop(jobs);
+        worker.await.unwrap();
     }
 }

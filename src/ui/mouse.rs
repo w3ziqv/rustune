@@ -12,6 +12,9 @@ pub(super) struct ClickLayout {
     nav_top: Option<usize>,
     catalog: Option<(Rect, Range<usize>, u64)>,
     blocked: bool,
+    song_selection: Option<usize>,
+    settings_top: Option<usize>,
+    modal: Option<(std::mem::Discriminant<Dialog>, usize, usize, bool)>,
 }
 
 impl App {
@@ -25,7 +28,8 @@ impl App {
 
     pub(super) fn click_layout(&self) -> ClickLayout {
         let shell = navigation::layout(self.viewport, self.screen);
-        let blocked = self.token_input.is_some()
+        let blocked = self.dialog.is_some()
+            || self.token_input.is_some()
             || self.playlist_dialog.is_some()
             || self.album_actions.is_some()
             || self.song_actions.is_some()
@@ -47,6 +51,22 @@ impl App {
                 .nav
                 .map(|nav| self.nav_range(navigation::nav_block().inner(nav)).start),
             catalog,
+            song_selection: self.song_selection(),
+            settings_top: (self.screen == Screen::Settings).then(|| {
+                self.settings_range(self.settings_areas(shell.main)[1], settings::ROWS.len())
+                    .start
+            }),
+            modal: self.dialog.as_ref().map(|d| {
+                let tag = std::mem::discriminant(d);
+                match d {
+                    Dialog::History {
+                        selected,
+                        entries,
+                        pending,
+                    } => (tag, *selected, entries.len(), *pending),
+                    _ => (tag, 0, 0, false),
+                }
+            }),
             blocked,
         }
     }
@@ -58,6 +78,16 @@ impl App {
         let point = Position::new(event.column, event.row);
         let shell = navigation::layout(self.viewport, self.screen);
         let window = Rect::new(0, 0, self.viewport.width, self.viewport.height);
+        if self.dialog.is_some() {
+            return (false, self.dialog_mouse(window, point, event.kind));
+        }
+        if event.kind == MouseEventKind::Down(MouseButton::Left)
+            && let Some(area) = self.song_menu_area(window)
+            && let Some(menu) = &mut self.song_actions
+            && menu.click(area, point)
+        {
+            return self.song_menu_key(KeyCode::Enter);
+        }
         match event.kind {
             MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
                 let direction = direction(event.kind == MouseEventKind::ScrollDown);
@@ -120,6 +150,20 @@ impl App {
                 }
                 if shell.nav.is_none() && self.focus == Focus::Navigation {
                     return (false, None);
+                }
+                if self.screen == Screen::Settings {
+                    let body = self.settings_areas(shell.main)[1];
+                    if body.contains(point)
+                        && point.x + 1 < body.right()
+                        && let Some(i) = self
+                            .settings_range(body, settings::ROWS.len())
+                            .nth((point.y - body.y).into())
+                        && !matches!(settings::ROWS[i], settings::Setting::Section(_))
+                    {
+                        self.focus = Focus::Content;
+                        self.selected = i;
+                        return self.settings_action();
+                    }
                 }
                 if self.catalog_screen() {
                     let list = self.catalog_areas(shell.main)[1];

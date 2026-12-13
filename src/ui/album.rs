@@ -120,10 +120,10 @@ impl App {
             .collect::<Vec<_>>();
         f.render_widget(List::new(rows), actions);
         scroll::indicator(f, actions, menu.selected, ACTIONS.len() - 1, p);
-        f.render_widget(Paragraph::new("↑/↓ choose · Enter confirm · Esc back\nReplace/clear can be undone with u; audio position is not restored"),hint);
+        f.render_widget(Paragraph::new(format!("{}/{} choose · {} confirm · {} back\nu restores the previous queue without the playback position",self.binding("up"),self.binding("down"),self.binding("select"),self.binding("back"))),hint);
     }
-    pub(super) fn song_request(&self, track: Track, intent: usize) -> Request {
-        if intent == 2
+    pub(super) fn song_request(&self, track: Track, intent: Intent) -> Request {
+        if intent == Intent::Play
             && let Some(playlist) = &self.playlist_view
         {
             return self.playlist_request(
@@ -135,7 +135,7 @@ impl App {
                 },
             );
         }
-        if intent == 2
+        if intent == Intent::Play
             && let Some(album) = &self.album_view
         {
             return self.album_request(
@@ -152,17 +152,17 @@ impl App {
             ..crate::queue::QueueContext::single()
         };
         let action = match intent {
-            2 => QueueAction::PlayContext {
+            Intent::Play => QueueAction::PlayContext {
                 tracks: vec![track],
                 context,
                 start: 0,
                 shuffle: false,
             },
-            3 => QueueAction::PlayNext {
+            Intent::Next => QueueAction::PlayNext {
                 tracks: vec![track],
                 context,
             },
-            _ => QueueAction::Append {
+            Intent::Append => QueueAction::Append {
                 tracks: vec![track],
                 context,
             },

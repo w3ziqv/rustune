@@ -104,10 +104,24 @@ impl std::fmt::Display for DurabilityUncertain {
     }
 }
 impl std::error::Error for DurabilityUncertain {}
+/// Edit just the history on the disk worker. The in-memory queue can differ
+/// from the saved one when restore_queue is disabled.
+pub(super) fn store_history(paths: &Paths, state: &SavedState, max_queue: usize) -> Result<()> {
+    let exists = paths.data.join("state.json").try_exists()?;
+    let mut previous = load(paths, max_queue)?;
+    previous
+        .history
+        .retain(|entry| state.history.contains(entry));
+    let backup = exists.then(|| encode(&previous, max_queue)).transpose()?;
+    previous.history.clone_from(&state.history);
+    install(paths, encode(&previous, max_queue)?, backup, sync_directory)
+}
+
+fn sync_directory(p: &std::path::Path) -> std::io::Result<()> {
+    fs::File::open(p).and_then(|f| f.sync_all())
+}
 pub(super) fn store(paths: &Paths, state: &SavedState, max_queue: usize) -> Result<()> {
-    store_with_sync(paths, state, max_queue, |p| {
-        fs::File::open(p).and_then(|f| f.sync_all())
-    })
+    store_with_sync(paths, state, max_queue, sync_directory)
 }
 fn store_with_sync(
     paths: &Paths,
@@ -117,14 +131,27 @@ fn store_with_sync(
 ) -> Result<()> {
     let bytes = encode(state, max_queue)?;
     let path = paths.data.join("state.json");
-    if path.exists() {
+    let backup = if path.try_exists()? {
         // Retain only a validated previous state. Never overwrite a corrupt original.
         load(paths, max_queue)?;
-        private_write(&paths.data.join("state.previous.json"), &fs::read(&path)?)
+        Some(fs::read(&path)?)
+    } else {
+        None
+    };
+    install(paths, bytes, backup, sync)
+}
+fn install(
+    paths: &Paths,
+    bytes: Vec<u8>,
+    backup: Option<Vec<u8>>,
+    sync: impl FnOnce(&std::path::Path) -> std::io::Result<()>,
+) -> Result<()> {
+    if let Some(backup) = backup {
+        private_write(&paths.data.join("state.previous.json"), &backup)
             .map_err(|_| anyhow::anyhow!("Could not preserve previous queue; nothing committed"))?;
     }
-    private_write(&path, &bytes).map_err(|_| {
-        anyhow::anyhow!("Could not save queue; check free space and data directory permissions")
+    private_write(&paths.data.join("state.json"), &bytes).map_err(|_| {
+        anyhow::anyhow!("Could not save state. Check free space and data directory permissions")
     })?;
     sync(&paths.data).map_err(|_| anyhow::Error::new(DurabilityUncertain))?;
     Ok(())

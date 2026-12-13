@@ -318,7 +318,13 @@ impl App {
             f.render_widget(List::new(rows), actions);
             scroll::indicator(f, actions, *selected, ACTIONS.len() - 1, p);
             f.render_widget(
-                Paragraph::new("↑/↓ or wheel · Enter confirm · Esc back"),
+                Paragraph::new(format!(
+                    "{}/{} or wheel · {} confirm · {} back",
+                    self.binding("up"),
+                    self.binding("down"),
+                    self.binding("select"),
+                    self.binding("back")
+                )),
                 hint,
             );
         } else {

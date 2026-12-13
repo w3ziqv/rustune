@@ -2,6 +2,9 @@
 
 ## Development
 
+[Queue, search history and settings](validation/2026-12-13-queue-history-settings.md)
+documents the development build, persistence checks and terminal tests.
+
 [Automatic cover rendering](validation/2026-12-12-auto-artwork.md) covers
 startup timing, keyboard input, terminal changes and style persistence.
 

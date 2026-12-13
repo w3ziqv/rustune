@@ -21,6 +21,10 @@ fn mutation(request: &Request) -> bool {
             | Request::Next
             | Request::Previous
             | Request::RecordSearch(_)
+            | Request::DeleteHistory(_)
+            | Request::ClearHistory
+            | Request::SaveHistory(_)
+            | Request::History
     )
 }
 pub(super) async fn requests(

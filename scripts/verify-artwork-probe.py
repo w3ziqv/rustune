@@ -71,7 +71,7 @@ def check(binary, env, name, reply, expected, *, late=b"", change_to=None, **hin
         label = "Artwork style: " + expected
         wait_for(lambda: any(label in line for line in screen.display), label)
         if change_to:
-            os.write(master, b"\x1b[B" * 10 + b"\r")
+            os.write(master, b"\x1b[B" * 13 + b"\r")
             target = "Artwork style: " + change_to
             wait_for(lambda: any(target in line for line in screen.display), target)
         os.write(master, b"q")

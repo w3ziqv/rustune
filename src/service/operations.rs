@@ -22,7 +22,14 @@ pub(super) enum After {
     Stop,
     Undo,
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum WriteKind {
+    Queue,
+    RecordSearch,
+    EditHistory,
+}
 pub(super) struct Pending {
+    kind: WriteKind,
     pub(super) private_playlist: bool,
     pub after: After,
     pub undo: Option<Queue>,
@@ -127,11 +134,9 @@ impl Engine {
             dismissed: None,
             receipts,
         };
-        let paths = self.paths.clone();
-        let max = self.config.max_queue;
-        let tx = self.disk_tx.clone();
         self.staged_transport_epoch = self.transport_epoch;
         self.pending = Some(Pending {
+            kind: WriteKind::Queue,
             private_playlist: account_guard.is_some(),
             after,
             undo,
@@ -150,10 +155,57 @@ impl Engine {
                 ..Operation::default()
             });
         }
+        self.write_pending(state, account_guard);
+        Ok(())
+    }
+
+    /// Serialize with queue saves without changing revisions, receipts, Undo or
+    /// the status of an album or playlist operation. Publish only after fsync.
+    pub(super) fn stage_history(&mut self, history: Vec<String>, kind: WriteKind) -> Result<()> {
+        ensure!(
+            !self.recovery_required,
+            "Saved state needs recovery before editing history"
+        );
+        ensure!(self.pending.is_none(), "A save is in progress. Try again.");
+        self.pending = Some(Pending {
+            kind,
+            private_playlist: false,
+            after: After::Keep,
+            undo: None,
+            reply: None,
+            key: crate::ipc::operation_key(),
+        });
+        self.write_pending(
+            SavedState {
+                version: STATE_VERSION,
+                history,
+                ..SavedState::default()
+            },
+            None,
+        );
+        Ok(())
+    }
+
+    fn write_pending(
+        &self,
+        state: SavedState,
+        account_guard: Option<nix::fcntl::Flock<std::fs::File>>,
+    ) {
+        let paths = self.paths.clone();
+        let max = self.config.max_queue;
+        let tx = self.disk_tx.clone();
+        let history_only = self
+            .pending
+            .as_ref()
+            .is_some_and(|p| p.kind != WriteKind::Queue);
         tokio::spawn(async move {
             let done = tokio::task::spawn_blocking(move || {
                 let _account_guard = account_guard;
-                let result = persistence::store(&paths, &state, max);
+                let result = if history_only {
+                    persistence::store_history(&paths, &state, max)
+                } else {
+                    persistence::store(&paths, &state, max)
+                };
                 DiskDone { state, result }
             })
             .await;
@@ -161,7 +213,6 @@ impl Engine {
                 let _ = tx.send(done).await;
             }
         });
-        Ok(())
     }
     pub(super) fn stage_navigation(&mut self, q: Queue, after: After, key: String) -> Result<()> {
         self.stage(q, after, None, key, "transport".into())
@@ -325,11 +376,22 @@ impl Engine {
                 .as_ref()
                 .is_err_and(|e| e.is::<persistence::DurabilityUncertain>()))
             || matches!(pending.after, After::Keep);
+        if pending.kind != WriteKind::Queue
+            && (done.result.is_ok()
+                || done
+                    .result
+                    .as_ref()
+                    .is_err_and(|e| e.is::<persistence::DurabilityUncertain>()))
+        {
+            self.history = done.state.history;
+        }
         let result = match done.result {
             Err(error) => {
                 if error.is::<persistence::DurabilityUncertain>() {
-                    self.queue = done.state.queue;
-                    self.receipts = done.state.receipts;
+                    if pending.kind == WriteKind::Queue {
+                        self.queue = done.state.queue;
+                        self.receipts = done.state.receipts;
+                    }
                     self.stop_audio().await;
                     self.recovery_required = true;
                     self.uncertain_disk = true;
@@ -342,6 +404,10 @@ impl Engine {
                     op.message = self.message.clone();
                 }
                 Err(error)
+            }
+            Ok(()) if pending.kind == WriteKind::RecordSearch => Ok(json!(self.status())),
+            Ok(()) if pending.kind == WriteKind::EditHistory => {
+                Ok(serde_json::to_value(&self.history).expect("history serializes"))
             }
             Ok(()) => {
                 self.queue = done.state.queue;

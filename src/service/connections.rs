@@ -180,7 +180,12 @@ impl Clients {
                             status.profile.limits(),
                         )
                         .await?;
-                    if !private && kind.starts_with("search:") && !term.trim().is_empty() {
+                    if !private
+                        && next.is_none()
+                        && kind.starts_with("search:")
+                        && !term.trim().is_empty()
+                        && status.appearance.as_ref().is_some_and(|a| a.save_history)
+                    {
                         let _ = send(&self.tx, Request::RecordSearch(term.trim().into())).await;
                     }
                     Ok(page)

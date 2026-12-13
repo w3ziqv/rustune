@@ -67,6 +67,7 @@ pub struct Config {
     pub artwork_style: ArtworkStyle,
     pub logging: bool,
     pub restore_queue: bool,
+    pub save_history: bool,
     pub max_queue: usize,
     pub keybindings: BTreeMap<String, String>,
     pub colors: BTreeMap<String, String>,
@@ -88,6 +89,7 @@ impl Default for Config {
             artwork_style: ArtworkStyle::default(),
             logging: false,
             restore_queue: true,
+            save_history: true,
             max_queue: 10_000,
             keybindings: BTreeMap::new(),
             colors: BTreeMap::new(),
@@ -128,8 +130,7 @@ impl Config {
             .context("invalid config TOML")?;
         c.equalizer.validate()?;
         ensure!(
-            c.catalog_country.len() == 2
-                && c.catalog_country.bytes().all(|b| b.is_ascii_alphabetic()),
+            valid_country(&c.catalog_country),
             "catalog_country must be a two-letter country code"
         );
         c.catalog_country.make_ascii_uppercase();
@@ -205,4 +206,8 @@ pub use rustune_core::paths::{Paths, private_dir, private_write};
 
 pub fn default_catalog_country() -> String {
     "PL".into()
+}
+
+pub(crate) fn valid_country(code: &str) -> bool {
+    code.len() == 2 && code.bytes().all(|b| b.is_ascii_alphabetic())
 }

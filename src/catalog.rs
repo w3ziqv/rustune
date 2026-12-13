@@ -550,6 +550,8 @@ fn map_record(record: &Value, wanted: &str) -> Option<Track> {
         ..Track::default()
     })
 }
+pub(crate) const ACCESS_REJECTED: &str = "Personal library/account access rejected";
+
 #[cfg(test)]
 mod tests {
     use super::*;

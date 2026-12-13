@@ -311,6 +311,32 @@ async fn real_service_persists_queue_pushes_updates_and_obeys_mpris() {
     )
     .await
     .unwrap();
+    let journal = paths.data.join("playlist-writes.json");
+    let fixture = br#"{"version":1,"records":[]}"#;
+    fs::write(&journal, fixture).unwrap();
+    let state = paths.data.join("state.json");
+    let saved = || serde_json::from_slice::<serde_json::Value>(&fs::read(&state).unwrap()).unwrap();
+    let before = saved();
+    for request in [
+        Request::RecordSearch("older".into()),
+        Request::RecordSearch("recent".into()),
+        Request::SaveHistory(false),
+        Request::RecordSearch("never-persist".into()),
+        Request::DeleteHistory("older".into()),
+    ] {
+        ipc::request(&paths, &request).await.unwrap();
+    }
+    assert_eq!(
+        ipc::request(&paths, &Request::History).await.unwrap(),
+        serde_json::json!(["recent"])
+    );
+    assert_eq!(saved()["receipts"], before["receipts"]);
+    assert_eq!(saved()["queue"], before["queue"]);
+    assert!(
+        !fs::read_to_string(&state)
+            .unwrap()
+            .contains("never-persist")
+    );
     ipc::request(&paths, &Request::Stop).await.unwrap();
     for _ in 0..100 {
         if daemon.0.try_wait().unwrap().is_some() {
@@ -335,6 +361,18 @@ async fn real_service_persists_queue_pushes_updates_and_obeys_mpris() {
     .await
     .unwrap();
     assert_eq!(restored["items"], before_restart["items"]);
+    assert!(!Config::load(&paths).unwrap().save_history);
+    ipc::request(&paths, &Request::RecordSearch("still-disabled".into()))
+        .await
+        .unwrap();
+    assert_eq!(
+        ipc::request(&paths, &Request::History).await.unwrap(),
+        serde_json::json!(["recent"])
+    );
+    ipc::request(&paths, &Request::ClearHistory).await.unwrap();
+    assert_eq!(saved()["history"], serde_json::json!([]));
+    assert_eq!(saved()["queue"], before["queue"]);
+    assert_eq!(fs::read(&journal).unwrap(), fixture);
     assert_eq!(restored["total"], 3);
     assert_eq!(
         ipc::request(&paths, &Request::Status).await.unwrap()["appearance"]["artwork_style"],

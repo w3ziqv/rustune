@@ -206,10 +206,19 @@ pub fn worker() -> (
     mpsc::Receiver<LyricsResult>,
     tokio::task::JoinHandle<()>,
 ) {
+    worker_with_provider(None)
+}
+
+fn worker_with_provider(
+    mut provider: Option<Provider>,
+) -> (
+    watch::Sender<Option<LyricsRequest>>,
+    mpsc::Receiver<LyricsResult>,
+    tokio::task::JoinHandle<()>,
+) {
     let (jobs, mut pending) = watch::channel::<Option<LyricsRequest>>(None);
     let (done, results) = mpsc::channel(1);
     let task = tokio::spawn(async move {
-        let mut provider = None;
         let mut cache = Cache::new(8);
         while pending.changed().await.is_ok() {
             let request = pending.borrow_and_update().clone();
@@ -234,7 +243,16 @@ pub fn worker() -> (
                     provider = Provider::new().ok();
                 }
                 let state = match provider.as_mut() {
-                    Some(p) => match p.lookup(&request.query).await {
+                    Some(p) => match tokio::select! {
+                        biased;
+                        changed = pending.changed() => {
+                            if changed.is_err() { break; }
+                            // The outer loop must see the latest request, including None.
+                            pending.mark_changed();
+                            continue;
+                        }
+                        result = p.lookup(&request.query) => result,
+                    } {
                         Ok(Some(l)) => LyricsState::Found(Arc::new(l)),
                         Ok(None) => LyricsState::Missing,
                         Err(e) => LyricsState::Error(e),

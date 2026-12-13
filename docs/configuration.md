@@ -19,6 +19,7 @@ notifications = false
 mouse = true
 logging = false
 restore_queue = true
+save_history = true
 max_queue = 10000
 ```
 
@@ -39,6 +40,49 @@ values. `[keybindings]` maps Help action names to keys such as `ctrl-x`, `Space`
 | minimal | 15 | 1 | 0 | disabled |
 | balanced | 25 | 8 | 1 | 256×256 |
 | enhanced | 50 | 32 | 1 | 512×512 |
+
+## Search, queue and privacy
+
+The following controls are in the development build. Open **Settings** with
+`7`. Arrow keys skip section headings. Click a row or press Enter to use it.
+
+| Section | Controls |
+| --- | --- |
+| Account & privacy | Edit the local token, review or clear search history, pause recording, set the public catalog country or confirm token removal |
+| Playback | Shuffle, repeat, equalizer and lyrics |
+| Appearance | Theme, resource profile, artwork and artwork style |
+| Diagnostics | Audio information, Help and Quit |
+
+### Queue shortcuts
+
+On an ordinary song result in Search or Library, press `a` to append it or
+`A` to play it next. Both keep the current track. Enter opens Song Actions.
+When a selected row is off screen, the first press brings it back into view.
+Inside an album or playlist, `a` opens actions for the entire collection.
+Use Enter → Append to end for just one song. On the playlist list, `A`
+asks for confirmation before adding the current queue to an editable playlist.
+Change `enqueue` and `play_next` under `[keybindings]` to remap the shortcuts.
+
+### Local search history
+
+Open **Search history** or type `:history`. Rustune keeps up to 50 distinct
+successful public searches, newest first. Library searches stay out of this
+list. Use the arrows, mouse wheel, Page Up/Down, Home or End. Enter or a
+click copies a query into the song search editor. Edit it or change the
+category with Tab before pressing Enter to search. Delete removes one query.
+
+Turn **Save public searches** off or set `save_history = false` to pause
+recording while keeping earlier entries. **Clear search history** asks for
+confirmation and clears the list in both the current state and the previous
+queue backup. It leaves the queue and the playlist write journal intact.
+`restore_queue` controls queue restoration independently. Clearing local
+history cannot remove copies in external backups or requests already sent
+to a provider.
+
+**Public catalog country** takes two ASCII letters. Changing it does not
+change the Apple account region. Both **Remove saved token** and `:logout`
+ask for confirmation. The shell command `rustune logout` stays noninteractive.
+The legacy `notifications` key is accepted but inactive.
 
 ## Album covers
 
@@ -98,7 +142,8 @@ writes, confirmations and journal limits are described in [playlists](playlists.
 Queue edits do not auto-play music. The service publishes changes through private
 IPC; it does not poll a browser or keep an idle playback refresh timer.
 
-Lyrics lookup sends the title, artist, and any available album and duration to
+Enabling lyrics in Settings asks for confirmation. Lyrics lookup sends
+the title, artist and any available album and duration to
 `lrclib.net` over HTTPS. Set `lyrics = false` to disable these requests.
 Set `artwork = false` to disable cover fetching. See [Privacy](../README.md#privacy)
 for how MPRIS shares song metadata on the session D-Bus.

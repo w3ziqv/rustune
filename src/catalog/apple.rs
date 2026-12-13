@@ -306,19 +306,18 @@ impl AppleCatalog {
                 "Apple Music search rate limit; retry in {seconds} seconds"
             ));
         }
-        if account.is_some() {
-            ensure!(
-                response.status().is_success(),
-                "Personal library/account access rejected (HTTP {}); check your Music User Token",
+        if account.is_some() && matches!(response.status().as_u16(), 401 | 403) {
+            return Err(anyhow!(
+                "{} (HTTP {}). Check your Music User Token",
+                super::ACCESS_REJECTED,
                 response.status().as_u16()
-            );
-        } else {
-            ensure!(
-                response.status().is_success(),
-                "Apple Music catalog returned HTTP {}",
-                response.status().as_u16()
-            );
+            ));
         }
+        ensure!(
+            response.status().is_success(),
+            "Apple Music catalog returned HTTP {}",
+            response.status().as_u16()
+        );
         ensure!(
             response
                 .content_length()

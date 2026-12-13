@@ -77,9 +77,11 @@ Press <kbd>?</kbd> for your current bindings. Use the number keys to switch view
 <details>
 <summary>Queue, playlists and mouse controls</summary>
 
+In the development build, press **a** on a song result to append it or **A** to play it next. **Enter** opens the menu. Inside an album or playlist, **a** opens actions for the whole collection.
+
 **Play next** inserts a track after the current song and any earlier Play next requests. **Append to end** adds it at the back. Duplicate tracks stay independent, so you can move or delete one copy. Restoring a saved queue leaves playback stopped.
 
-Press `a` for actions on an entire album or playlist. Library and playlist access require Apple authorization. The interface asks for confirmation before writing to your Apple Music account. See [playlist controls](docs/playlists.md) and [queue details](docs/queue.md).
+Library and playlist access require Apple authorization. The interface asks for confirmation before writing to your Apple Music account. See [playlist controls](docs/playlists.md) and [queue details](docs/queue.md).
 
 Scroll the panel under the pointer. Click a song to open its actions, then scroll inside the menu to choose an option. Scrolling over the exposed list closes the menu and moves the list without changing the selection. If the selection is off screen, press Enter to bring it back, then Enter again to open its actions. Set `mouse = false` to disable mouse input.
 
@@ -104,6 +106,7 @@ These screenshots come from the [v0.3 interface report](docs/validation/2026-11-
 
 Open Settings with `7`. New installs use Graphite. Upgrades preserve explicit theme choices, credentials and queue data.
 
+- **Account & privacy** in the development build includes [search history](docs/configuration.md#local-search-history). Type `:history` to reuse or remove a query. Turn off **Save public searches** to keep existing entries without recording new ones.
 - **Artwork** in v0.7.1 uses half blocks by default. Turn off **Pixelated artwork** for smooth covers in compatible terminals. In the development build, [Artwork style](docs/configuration.md#album-covers) defaults to **Auto** for new profiles and preserves your choice on upgrade.
 - **Lyrics** follow the current verse when timing is available. You can scroll manually or preview another song without interrupting playback. [Lyrics lookup](docs/lyrics.md) distinguishes instrumental tracks, missing lyrics and failed requests.
 - **Equalizer** offers ten bands, a preamp and presets. Bypass keeps your gains. **Audio information** reports codec, sample rate and channel count from the decoder. A target bitrate does not establish source quality. Source bit depth is unknown, and Rustune makes no lossless or gapless playback guarantee.

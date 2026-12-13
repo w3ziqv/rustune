@@ -46,6 +46,11 @@ pub struct Appearance {
     pub artwork: bool,
     pub artwork_style: crate::config::ArtworkStyle,
     pub lyrics: bool,
+    #[serde(default = "default_history")]
+    pub save_history: bool,
+}
+fn default_history() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -373,6 +378,7 @@ impl Engine {
                 artwork: self.config.artwork,
                 artwork_style: self.config.artwork_style,
                 lyrics: self.config.lyrics,
+                save_history: self.config.save_history,
             }),
             equalizer: self.config.equalizer.clone(),
             equalizer_applied: self.equalizer_applied.clone(),
@@ -490,7 +496,7 @@ impl Engine {
             other => other,
         };
         let fingerprint = serde_json::to_string(&request)?;
-        let mut save = false;
+
         match &request {
             Request::QueueAction {
                 key,
@@ -601,10 +607,29 @@ impl Engine {
                     !term.is_empty() && term.len() <= 512 && !term.chars().any(char::is_control),
                     "Invalid search history entry"
                 );
-                self.history.retain(|v| v != &term);
-                self.history.insert(0, term);
-                self.history.truncate(50);
-                save = true;
+                if self.config.save_history && self.history.first() != Some(&term) {
+                    let mut history = self.history.clone();
+                    history.retain(|v| v != &term);
+                    history.insert(0, term);
+                    history.truncate(50);
+                    self.stage_history(history, operations::WriteKind::RecordSearch)?;
+                }
+            }
+            Request::SaveHistory(enabled) => {
+                self.config.save_history = enabled;
+                self.config_tx.send_replace(Some(self.config.clone()));
+            }
+            Request::DeleteHistory(term) => {
+                let mut history = self.history.clone();
+                history.retain(|entry| entry != &term);
+                ensure!(
+                    history.len() < self.history.len(),
+                    "Search already removed. Reopen history."
+                );
+                self.stage_history(history, operations::WriteKind::EditHistory)?;
+            }
+            Request::ClearHistory => {
+                self.stage_history(Vec::new(), operations::WriteKind::EditHistory)?;
             }
             Request::Browse { kind, term, next } => {
                 return Ok(serde_json::to_value(
@@ -958,13 +983,6 @@ impl Engine {
             Request::QueueAction { .. } | Request::Album { .. } | Request::Playlist { .. } => {
                 unreachable!("handled above")
             }
-        }
-        if save && self.pending.is_none() && !self.recovery_required {
-            self.stage_navigation(
-                self.queue.clone(),
-                operations::After::Keep,
-                crate::ipc::operation_key(),
-            )?;
         }
         Ok(serde_json::to_value(self.status())?)
     }
@@ -1374,5 +1392,94 @@ mod tests {
             "a fresh session still ranks visible rows for small queues"
         );
         assert_eq!(small_annotated["upcoming_ranks"]["3"].as_u64(), Some(2));
+    }
+}
+
+#[cfg(test)]
+mod history_tests {
+    use super::*;
+    async fn save(e: &mut Engine, r: Request) {
+        e.handle(r).await.unwrap();
+        let done = e.disk_events.recv().await.unwrap();
+        assert!(done.result.is_ok());
+        e.disk_complete(done).await;
+    }
+    #[tokio::test]
+    async fn history_is_durable_and_independent_of_queue_and_receipts() {
+        let (_dir, mut e) = tests::engine();
+        let queue = serde_json::to_value(&e.queue).unwrap();
+        persistence::store(
+            &e.paths,
+            &persistence::SavedState {
+                version: persistence::STATE_VERSION,
+                queue: e.queue.clone(),
+                ..Default::default()
+            },
+            e.config.max_queue,
+        )
+        .unwrap();
+        save(&mut e, Request::RecordSearch("first".into())).await;
+        save(&mut e, Request::RecordSearch("second".into())).await;
+        assert!(e.receipts.is_empty());
+        e.handle(Request::SaveHistory(false)).await.unwrap();
+        e.handle(Request::RecordSearch("excluded".into()))
+            .await
+            .unwrap();
+        assert!(e.pending.is_none());
+        assert_eq!(e.history, ["second", "first"]);
+        save(&mut e, Request::DeleteHistory("first".into())).await;
+        let mut e = Engine::new(e.config.clone(), e.paths.clone()).unwrap();
+        assert_eq!(e.history, ["second"]);
+        save(&mut e, Request::ClearHistory).await;
+        let e = Engine::new(e.config.clone(), e.paths.clone()).unwrap();
+        assert!(e.history.is_empty());
+        assert_eq!(serde_json::to_value(&e.queue).unwrap(), queue);
+        assert!(e.receipts.is_empty());
+        for name in ["state.json", "state.previous.json"] {
+            let value: serde_json::Value =
+                serde_json::from_slice(&fs::read(e.paths.data.join(name)).unwrap()).unwrap();
+            assert_eq!(value["history"], json!([]));
+        }
+    }
+    #[tokio::test]
+    async fn history_edit_preserves_unrestored_queue_and_fails_closed_on_disk_error() {
+        let (_dir, e) = tests::engine();
+        let state = persistence::SavedState {
+            version: persistence::STATE_VERSION,
+            history: vec!["public".into()],
+            queue: e.queue.clone(),
+            ..Default::default()
+        };
+        persistence::store(&e.paths, &state, e.config.max_queue).unwrap();
+        let mut cfg = e.config.clone();
+        cfg.restore_queue = false;
+        let mut e = Engine::new(cfg, e.paths.clone()).unwrap();
+        assert!(e.queue.tracks.is_empty());
+        save(&mut e, Request::RecordSearch("second".into())).await;
+        assert!(e.queue.tracks.is_empty());
+        let disk = persistence::load(&e.paths, e.config.max_queue).unwrap();
+        assert_eq!(disk.queue.tracks.len(), 3);
+        let path = e.paths.data.join("state.json");
+        fs::write(&path, b"invalid").unwrap();
+        e.handle(Request::ClearHistory).await.unwrap();
+        let done = e.disk_events.recv().await.unwrap();
+        assert!(done.result.is_err());
+        e.disk_complete(done).await;
+        assert_eq!(e.history, ["second", "public"]);
+        assert_eq!(fs::read(path).unwrap(), b"invalid");
+    }
+
+    #[test]
+    fn old_configs_keep_history_and_ipc_roundtrips() {
+        assert!(Config::parse("").unwrap().save_history);
+        for r in [
+            Request::SaveHistory(false),
+            Request::DeleteHistory("Łódź".into()),
+            Request::ClearHistory,
+        ] {
+            let v = serde_json::to_value(r).unwrap();
+            let decoded = serde_json::from_value::<Request>(v.clone()).unwrap();
+            assert_eq!(serde_json::to_value(decoded).unwrap(), v);
+        }
     }
 }
