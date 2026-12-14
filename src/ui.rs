@@ -5,6 +5,7 @@ mod dialog;
 mod equalizer;
 mod settings;
 mod themes;
+mod updates;
 use dialog::{Confirmation, Dialog};
 #[cfg(test)]
 mod flow_tests;
@@ -96,6 +97,7 @@ enum BrowseState {
     Limited,
 }
 pub struct App {
+    updater: updates::Updates,
     theme_picker: Option<usize>,
     eq_selected: usize,
     eq_preset: usize,
@@ -221,6 +223,7 @@ impl App {
     pub fn new(config: Config) -> Self {
         let eq_confirmed = config.equalizer.clone();
         Self {
+            updater: Default::default(),
             theme_picker: None,
             eq_selected: 0,
             eq_preset: 0,
@@ -294,6 +297,7 @@ impl App {
             .as_ref()
             .map_or(self.config.performance, |s| s.profile);
         if self.screen == Screen::Lyrics
+            || self.updater.open
             || self.theme_picker.is_some()
             || !self.config.artwork
             || profile.limits().artwork_entries == 0
@@ -640,6 +644,10 @@ impl App {
                 "enhanced" => PerformanceMode::Enhanced,
                 _ => anyhow::bail!("use :profile minimal|balanced|enhanced"),
             }),
+            "update" => {
+                self.updater.show();
+                return Ok(None);
+            }
             "themes" | "theme" if arg.is_empty() => {
                 self.open_themes();
                 return Ok(None);
@@ -912,6 +920,7 @@ impl App {
         self.render_token_prompt(f, self.palette());
         self.render_dialog(f, self.palette());
         self.render_themes(f);
+        self.updater.draw(f, self.palette());
     }
 
     fn token_area(area: Rect) -> Rect {
@@ -985,6 +994,7 @@ impl App {
             ),
             top,
         );
+        self.updater.draw_badge(f, p);
         if let Some(colors) = p.shine {
             themes::spectrum(f, Rect::new(top.x, top.y + 1, top.width, 1), colors);
         }
@@ -1436,7 +1446,7 @@ pub fn render_smoke(f: &mut Frame) {
     App::new(Config::default()).render(f);
 }
 
-pub async fn run(config: Config, paths: Paths) -> Result<()> {
+pub async fn run(config: Config, paths: Paths) -> Result<Option<crate::update::Download>> {
     anyhow::ensure!(
         std::io::stdin().is_terminal() && std::io::stdout().is_terminal(),
         "TUI requires a terminal; use rustune --help for CLI commands"
@@ -1470,6 +1480,11 @@ pub async fn run(config: Config, paths: Paths) -> Result<()> {
     let worker = tokio::spawn(runtime::requests(worker_paths, work, done));
     let (updates, mut status) = mpsc::channel::<Result<Status>>(1);
     let subscription = tokio::spawn(runtime::subscribe(paths.clone(), updates));
+    let mut update_jobs = updates::Jobs::new();
+    let mut install = None;
+    if config.check_updates && std::env::var_os("RUSTUNE_NO_UPDATE_CHECK").is_none() {
+        app.updater.check(false);
+    }
     let mut diagnostic_check = tokio::task::JoinSet::new();
     // Fullscreen pixels need their RGB foreground/background pairs, including
     // with the monochrome UI theme. Inherited NO_COLOR otherwise turns covers
@@ -1494,6 +1509,7 @@ pub async fn run(config: Config, paths: Paths) -> Result<()> {
         let mut drawn_click_layout = None;
         let mut next_frame = tokio::time::Instant::now();
         loop {
+            app.updater.start(&paths,&mut update_jobs);
             app.viewport=terminal.size()?;
             if app.screen == Screen::AudioInfo && app.diagnostics.is_none() && diagnostic_check.is_empty() {
                 let paths = paths.clone();
@@ -1541,6 +1557,13 @@ pub async fn run(config: Config, paths: Paths) -> Result<()> {
                             };
                         }
                         None => app.note = "Could not update the private token file; check config-directory permissions.".into(),
+                    }
+                }
+                Some(Ok((id,reply)))=update_jobs.join_next(), if !update_jobs.is_empty()=>{
+                    dirty=true;
+                    if let Some(package)=app.updater.complete(id,reply){
+                        install=Some(package);
+                        break;
                     }
                 }
                 Some(result) = diagnostic_check.join_next(), if !diagnostic_check.is_empty() => {
@@ -1664,7 +1687,7 @@ pub async fn run(config: Config, paths: Paths) -> Result<()> {
     let _ = execute!(stdout(), DisableMouseCapture);
     app.graphics.clear();
     ratatui::restore();
-    result
+    result.map(|()| install)
 }
 
 #[test]

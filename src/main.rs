@@ -389,13 +389,27 @@ async fn main() -> Result<()> {
                 );
             } else {
                 let result = rustune::ui::run(config.clone(), paths.clone()).await;
-                if child.is_some() && !config.daemon {
+                let updating = matches!(&result, Ok(Some(_)));
+                if updating || (child.is_some() && !config.daemon) {
                     let _ = ipc::request(&paths, &Request::Stop).await;
                     if let Some(c) = child.as_mut() {
                         let _ = tokio::time::timeout(Duration::from_secs(5), c.wait()).await;
                     }
                 }
-                result?;
+                if let Some(package) = result? {
+                    // Also wait for a separately started service to release its socket.
+                    for _ in 0..100 {
+                        if !paths.socket().exists() {
+                            break;
+                        }
+                        tokio::time::sleep(Duration::from_millis(50)).await;
+                    }
+                    anyhow::ensure!(
+                        !paths.socket().exists(),
+                        "Stop the Rustune service and retry"
+                    );
+                    package.activate()?;
+                }
             }
         }
     }

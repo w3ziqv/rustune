@@ -30,6 +30,18 @@ impl App {
 
     // Modal input owns the event even when it produces no command.
     fn modal_key(&mut self, k: KeyEvent) -> Option<KeyResult> {
+        if self.updater.open {
+            let window = Rect::new(0, 0, self.viewport.width, self.viewport.height);
+            if k.modifiers
+                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+            {
+                return Some((false, None));
+            }
+            if updates::large_enough(window) || k.code == KeyCode::Esc {
+                self.updater.key(k.code)
+            }
+            return Some((false, None));
+        }
         if self.theme_picker.is_some() {
             return Some((false, self.theme_key(self.menu_key(k))));
         }

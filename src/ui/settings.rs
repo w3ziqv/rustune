@@ -19,6 +19,7 @@ pub(super) enum Setting {
     Artwork,
     CoverStyle,
     Audio,
+    Update,
     Help,
     Quit,
 }
@@ -44,6 +45,7 @@ pub(super) const ROWS: &[Setting] = &[
     CoverStyle,
     Section("Diagnostics"),
     Audio,
+    Update,
     Help,
     Quit,
 ];
@@ -93,6 +95,7 @@ impl Setting {
                 )
             ),
             Audio => "Audio information".into(),
+            Update => "Check for updates…".into(),
             Help => "Help".into(),
             Quit => "Quit".into(),
         }
@@ -154,6 +157,10 @@ impl App {
                 }))
             }
             Audio => self.go(Screen::AudioInfo),
+            Update => {
+                self.updater.show();
+                None
+            }
             Help => self.go(Screen::Help),
             Quit => return (true, None),
         };

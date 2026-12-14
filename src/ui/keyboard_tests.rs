@@ -1549,3 +1549,25 @@ fn theme_gallery_previews_cancels_and_applies_one_choice() {
     app.config.theme = "custom".into();
     assert_eq!(app.palette().bg, Color::Rgb(16, 32, 53));
 }
+
+#[test]
+fn update_check_is_modal_and_cannot_intercept_token_input() {
+    let mut app = App::new(Config::default());
+    app.viewport = Size::new(84, 39);
+    app.go(Screen::Settings);
+    assert!(click_label(&mut app, "Check for updates").1.is_none());
+    assert!(frame_text(&app).join("\n").contains("RUSTUNE UPDATE"));
+    press(&mut app, KeyCode::Char('q'));
+    assert!(app.updater.open);
+    press(&mut app, KeyCode::Esc);
+    assert!(!app.updater.open);
+    app.updater
+        .complete(0, Ok(updates::Response::Checked(Some("0.9.1".into()))));
+    assert!(frame_text(&app).join("\n").contains("Update v0.9.1"));
+    app.token_input = Some(TokenInput::default());
+    click_label(&mut app, "Update v0.9.1");
+    assert!(!app.updater.open);
+    press(&mut app, KeyCode::Esc);
+    click_label(&mut app, "Update v0.9.1");
+    assert!(app.updater.open);
+}

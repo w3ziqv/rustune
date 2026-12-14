@@ -17,3 +17,4 @@ pub mod service;
 pub mod ui;
 
 pub mod catalog;
+pub mod update;
