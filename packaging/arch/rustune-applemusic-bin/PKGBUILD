@@ -1,6 +1,6 @@
 pkgname=rustune-applemusic-bin
 pkgver=0.9.0
-pkgrel=1
+pkgrel=2
 pkgdesc='Apple Music terminal client for Linux with native audio playback'
 arch=('x86_64')
 url='https://github.com/w3ziqv/rustune'
