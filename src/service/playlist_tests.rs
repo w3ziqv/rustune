@@ -131,15 +131,42 @@ async fn uncertain_write_cannot_retry_or_resend_same_key() {
     ])
     .await;
     e.catalog = Arc::new(c);
+    e.paths.config = _cd.path().join("c");
     let request = create(&e, "lost", PlaylistWriteSource::Empty);
     e.handle(request.clone()).await.unwrap();
     let done = written(&mut e).await;
     assert_eq!(done.phase, "uncertain");
     assert!(!done.can_retry);
     assert!(e.handle(Request::RetryPlaylistWrite).await.is_err());
-    e.handle(request).await.unwrap();
-    assert_eq!(written(&mut e).await.phase, "uncertain");
-    assert_eq!(http.await.unwrap().len(), 2);
+    let paths = e.paths.clone();
+    let catalog = e.catalog.clone();
+    drop(e);
+    let mut restarted = Engine::new(Config::default(), paths.clone()).unwrap();
+    let write = restarted.status().playlist_write.unwrap();
+    assert_eq!(write.phase, "uncertain");
+    assert!(write.message.contains("Apple Music"));
+    assert!(!write.can_retry);
+    assert!(restarted.handle(Request::RetryPlaylistWrite).await.is_err());
+    restarted.catalog = catalog;
+    restarted.handle(request).await.unwrap();
+    assert_eq!(written(&mut restarted).await.phase, "uncertain");
+    let requests = http.await.unwrap();
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|r| r["request"].as_str().unwrap().starts_with("POST "))
+            .count(),
+        1
+    );
+    private_write(&paths.config.join("music-user-token"), b"another-fixture").unwrap();
+    assert!(restarted.status().playlist_write.is_none());
+    assert!(
+        Engine::new(Config::default(), paths)
+            .unwrap()
+            .status()
+            .playlist_write
+            .is_none()
+    );
 }
 #[tokio::test]
 async fn stale_and_oversized_exports_and_bad_journal_never_reach_http() {
@@ -691,4 +718,69 @@ async fn unavailable_playlist_play_does_not_begin_a_download() {
     let err = e.handle(play_at(&e, "blocked", 0, "1")).await.unwrap_err();
     assert!(err.to_string().contains("Native Linux playback"));
     assert!(e.preparing.is_none() && e.pending.is_none());
+}
+
+#[tokio::test]
+async fn playlist_preview_is_local_validates_and_never_reserves_a_receipt() {
+    let (_dir, mut e) = super::tests::engine();
+    for entry in &mut e.queue.tracks {
+        entry.track.id = "123".into();
+    }
+    let queue = serde_json::to_value(&e.queue).unwrap();
+    let preview = |revision, name| {
+        serde_json::from_value::<Request>(json!({
+            "command": "preview_playlist_write",
+            "args":{"source":{"source":"queue","revision":revision},
+                "action":{"intent":"create","name":name,"description":"private description"}}
+        }))
+        .unwrap()
+    };
+    let revision = e.queue.revision;
+    let summary = e.handle(preview(revision, "Mix")).await.unwrap();
+    assert_eq!(
+        summary,
+        json!({"dry_run":true,"action":"create","target":"Mix",
+        "scope":"queue","tracks":3,"revision":revision,"account_checked":false})
+    );
+    assert!(e.handle(preview(revision + 1, "Mix")).await.is_err());
+    assert!(e.handle(preview(revision, "  ")).await.is_err());
+    assert_eq!(serde_json::to_value(&e.queue).unwrap(), queue);
+    assert!(e.playlist_write_status.is_none());
+    assert!(e.playlist_write_task.is_none());
+    assert!(!e.paths.data.join("playlist-writes.json").exists());
+}
+
+#[tokio::test]
+async fn interrupted_journal_entry_takes_priority_over_newer_success() {
+    let temp = tempfile::tempdir().unwrap();
+    let paths = crate::catalog::playlist_tests::paths(temp.path());
+    let catalog = Catalog::new(&paths).unwrap();
+    let stamp = catalog.playlist_account().unwrap();
+    let mut journal = playlist_journal::Journal::default();
+    journal
+        .begin(&paths, "interrupted", "first", stamp)
+        .unwrap();
+    journal.begin(&paths, "confirmed", "second", stamp).unwrap();
+    journal
+        .finish(
+            &paths,
+            "confirmed",
+            Some(crate::catalog::playlist_write::PlaylistWriteResult {
+                playlist_id: "p.fixture".into(),
+                tracks: 1,
+            }),
+            false,
+        )
+        .unwrap();
+    let status = Engine::new(Config::default(), paths)
+        .unwrap()
+        .status()
+        .playlist_write
+        .unwrap();
+    assert_eq!(
+        (status.id.as_str(), status.phase.as_str()),
+        ("interrupted", "uncertain")
+    );
+    assert!(!status.can_retry);
+    assert!(status.result.is_none());
 }

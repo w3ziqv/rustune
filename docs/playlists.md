@@ -15,11 +15,27 @@ Zapisy na koncie:
 
 Nowa playlista wymaga nazwy (maksymalnie 200 bajtów UTF-8), potem osobnego potwierdzenia **Enter SEND to Apple**. Dopisanie również ma potwierdzenie. Esc anuluje przed wysłaniem. Usługa sprawdza rewizję kolejki oraz aktualne `canEdit` na serwerze. Zapis konta działa niezależnie od transportu, nie zmienia kolejki ani audio. Jeden zapis obejmuje maksymalnie 1000 utworów/128 KiB w jednym POST; większy lub nieprawidłowy snapshot jest odrzucany w całości. Ograniczenie dotyczy eksportu, nie przeglądania ani przygotowania odtwarzania.
 
+Wpisz `:playlist-status` w aplikacji albo `rustune playlist status` w terminalu, aby zobaczyć wynik zapisu niezależnie od błędu audio. Po restarcie Rustune najpierw pokazuje najnowszy nierozstrzygnięty zapis z dziennika dla bieżącego konta. Jeśli takiego wpisu nie ma, pokazuje ostatni wynik lub `null`. Stan `unavailable` oznacza problem z odczytem dziennika. Po restarcie Rustune nie odtwarza polecenia ponowienia.
+
 Status `playlist_write` rozróżnia `preparing`, `completed`, `rejected`, `uncertain`. Completed oznacza potwierdzoną odpowiedź Apple, nie ukończone odtwarzanie. `:playlist-retry` / `rustune playlist retry` ponawia wyłącznie zdecydowanie odrzuconą operację. Utrata odpowiedzi, HTTP 408/5xx lub niepewny zapis potwierdzenia blokują ponowne wysłanie tego samego klucza. Najpierw sprawdź konto w Apple Music; nową operację z nowym kluczem podejmuj dopiero po ustaleniu wyniku.
 
 Prywatny dziennik `${XDG_DATA_HOME:-~/.local/share}/rustune/playlist-writes.json` (0600, limit 8 MiB/64 operacje) przechowuje argumenty, identyfikatory i potwierdzenia, bez tokenów. Zapis Sending jest synchronizowany przed POST; blokada wyklucza równoległych writerów także przy dwóch usługach. Completed odtwarza lokalny wynik bez drugiego POST, również po restarcie; nie ponawiaj kluczy starszych niż retencja. Sending/Uncertain nie są automatycznie usuwane przy przepełnieniu. Zmiana pliku credentials blokuje replay pod innym lokalnym kontem. Uszkodzony dziennik zostaje zachowany i blokuje zapisy. Nie usuwaj go jako sposobu automatycznego ponowienia.
 
-CLI (jawne komendy zapisu zmieniają konto bez dodatkowego pytania):
+### Podgląd lokalny
+
+Opcja `--dry-run` sprawdza cel, źródło, liczbę utworów i ograniczenia zapisu bez wysyłania żądania do Apple. Nie rezerwuje klucza operacji ani nie sprawdza uprawnień konta. Przy zapisie kolejki użyj zwróconej wartości `revision` jako `--revision`, żeby uniknąć wyeksportowania zmienionej listy.
+
+```sh
+rustune playlist create 'Nowa pusta' --dry-run
+rustune playlist save 'Moja kolejka' --dry-run
+rustune playlist add p.EXAMPLE --song 123456 --dry-run
+rustune playlist add p.EXAMPLE --entry-id 7 --dry-run
+rustune playlist status
+```
+
+### Polecenia CLI
+
+Polecenia zapisu bez `--dry-run` zmieniają konto bez dodatkowego pytania.
 
 ```sh
 rustune playlist list

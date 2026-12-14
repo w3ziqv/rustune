@@ -203,6 +203,10 @@ impl App {
         crate::catalog::playlist::private_kind(&self.kind)
             || self.playlist_dialog.is_some()
             || self
+                .status
+                .as_ref()
+                .is_some_and(|s| s.playlist_write.is_some())
+            || self
                 .inspected_track
                 .as_ref()
                 .is_some_and(|track| track.kind == "library-songs")
@@ -225,6 +229,11 @@ impl App {
     }
 
     pub(super) fn invalidate_private_views(&mut self) {
+        if let Some(status) = self.status.as_mut()
+            && status.playlist_write.take().is_some()
+        {
+            self.note.clear();
+        }
         self.back_stack.retain(|view| !view.private());
         self.playlist_dialog = None;
         self.playlist_target = None;

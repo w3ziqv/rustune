@@ -183,23 +183,6 @@ impl App {
         if let Some(error) = self.status.as_ref().and_then(|s| s.config_error.as_ref()) {
             return error.clone();
         }
-        if let Some(write) = self
-            .status
-            .as_ref()
-            .and_then(|s| s.playlist_write.as_ref())
-            .filter(|s| s.phase != "completed")
-        {
-            return format!(
-                "Playlist write {}: {}{}",
-                write.phase,
-                write.message,
-                if write.can_retry {
-                    " · :playlist-retry"
-                } else {
-                    ""
-                }
-            );
-        }
         let command = self.command_key();
         let status = self.status.as_ref();
         let operation = status.and_then(|s| s.operation.as_ref());
@@ -224,6 +207,15 @@ impl App {
                 return format!("Failed: Native Linux playback unavailable · {command}audio");
             }
             return format!("Failed: {command}audio Details · {error}");
+        }
+        if let Some(write) = status
+            .and_then(|s| s.playlist_write.as_ref())
+            .filter(|s| s.phase != "completed")
+        {
+            return format!(
+                "Playlist write {} · {command}playlist-status · {}",
+                write.phase, write.message
+            );
         }
         if let Some(op) = operation {
             if matches!(

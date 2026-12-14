@@ -425,7 +425,11 @@ impl App {
                 .and_then(|s| s.playlist_write.as_ref())
                 .is_none_or(|old| old.id != write.id || old.phase != write.phase)
         {
-            self.note = format!("Playlist write {}: {}", write.phase, write.message);
+            self.note = format!(
+                "Playlist write {} · {}playlist-status",
+                write.phase,
+                self.command_key()
+            );
         }
         self.status = Some(status);
         (refresh_queue
@@ -679,6 +683,10 @@ impl App {
             }
             "playlist-save" => {
                 self.playlist_name(true);
+                return Ok(None);
+            }
+            "playlist-status" => {
+                self.dialog = Some(Dialog::PlaylistStatus);
                 return Ok(None);
             }
             "playlist-retry" => Request::RetryPlaylistWrite,
@@ -1846,7 +1854,12 @@ impl App {
                 .and_then(|s| s.playlist_write.as_ref())
                 .filter(|_| matches!(self.screen, Screen::Playlists | Screen::Queue));
             let title = if let Some(write) = write {
-                format!("{title}\nAccount write {}: {}", write.phase, write.message)
+                format!(
+                    "{title}\nAccount write {} · {}playlist-status · {}",
+                    write.phase,
+                    self.command_key(),
+                    write.message
+                )
             } else {
                 title
             };

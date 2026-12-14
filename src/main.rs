@@ -256,11 +256,16 @@ async fn main() -> Result<()> {
                     Commands::Playlist { command } => {
                         let status: Status =
                             serde_json::from_value(ipc::request(&paths, &Request::Status).await?)?;
-                        command.request(
+                        let request = command.request(
                             status.queue_revision,
                             &config.catalog_country,
                             status.account_generation,
-                        )?
+                        )?;
+                        if matches!(request, Request::Status) {
+                            println!("{}", serde_json::to_string_pretty(&status.playlist_write)?);
+                            return Ok(());
+                        }
+                        request
                     }
                     Commands::Queue {
                         action,
@@ -529,6 +534,19 @@ mod playlist_cli_tests {
             };
             command.request(42, "PL", Some(42)).unwrap()
         };
+        for args in [
+            vec!["create", "Mix", "--dry-run"],
+            vec!["save", "Mix", "--dry-run"],
+            vec!["add", "p.fixture", "--song", "123", "--dry-run"],
+            vec!["add", "p.fixture", "--entry-id", "7", "--dry-run"],
+        ] {
+            let args = [&["rustune", "playlist"][..], &args].concat();
+            assert!(matches!(parse(&args), Request::PreviewPlaylistWrite { .. }));
+        }
+        assert!(matches!(
+            parse(&["rustune", "playlist", "status"]),
+            Request::Status
+        ));
         assert!(matches!(
             parse(&["rustune", "playlist", "create", "Synthetic"]),
             Request::PlaylistWrite {

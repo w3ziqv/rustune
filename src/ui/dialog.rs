@@ -10,6 +10,7 @@ pub(super) enum Confirmation {
 }
 
 pub(super) enum Dialog {
+    PlaylistStatus,
     Country(String),
     Confirm(Confirmation),
     History {
@@ -79,6 +80,12 @@ impl App {
             return None;
         }
         match dialog {
+            Dialog::PlaylistStatus => {
+                if key == KeyCode::Enter {
+                    self.dialog = None;
+                }
+                None
+            }
             Dialog::Confirm(op) => {
                 let op = *op;
                 if matches!(key, KeyCode::Char('n' | 'N')) {
@@ -177,7 +184,7 @@ impl App {
             }
         } else if click && footer.contains(point) {
             let cancel = Dialog::buttons(footer)[0].contains(point);
-            let key = if cancel {
+            let key = if cancel || matches!(dialog, Dialog::PlaylistStatus) {
                 KeyCode::Esc
             } else if matches!(dialog, Dialog::Country(_)) {
                 KeyCode::Enter
@@ -192,6 +199,22 @@ impl App {
         let Some(dialog) = &self.dialog else { return };
         let [area, body, footer] = dialog.layout(f.area());
         let (title,message,accept)=match dialog {
+            Dialog::PlaylistStatus => {
+                let message = match self.status.as_ref().and_then(|s| s.playlist_write.as_ref()) {
+                    None => "No playlist write recorded for this account.".to_string(),
+                    Some(write) => {
+                        let mut text = format!("{}\n{}", write.phase, write.message);
+                        if let Some(result) = &write.result {
+                            text.push_str(&format!("\nConfirmed tracks: {}", result.tracks));
+                        }
+                        if write.can_retry {
+                            text.push_str(&format!("\n{}playlist-retry to retry", self.command_key()));
+                        }
+                        text
+                    }
+                };
+                (" PLAYLIST WRITE ", message, "Enter Close")
+            }
             Dialog::History{..}=>(" SEARCH HISTORY ",String::new(),""),
             Dialog::Country(code)=>(" PUBLIC CATALOG COUNTRY ",format!("Enter two letters, e.g. PL or US.\nYour Apple account region stays unchanged.\n\nCountry: {code}▏"),"Enter Save"),
             Dialog::Confirm(Confirmation::Clear)=>(" CLEAR SEARCH HISTORY? ","Remove all local searches? Your queue and Apple playlists stay unchanged.".into(),"Y Clear"),
@@ -265,9 +288,13 @@ impl App {
             f.render_widget(scroll::paragraph(message), body);
             let [cancel, ok] = Dialog::buttons(footer);
             f.render_widget(
-                Paragraph::new("Esc Cancel")
-                    .centered()
-                    .style(Style::default().bg(p.panel)),
+                Paragraph::new(if matches!(dialog, Dialog::PlaylistStatus) {
+                    "Esc Close"
+                } else {
+                    "Esc Cancel"
+                })
+                .centered()
+                .style(Style::default().bg(p.panel)),
                 cancel,
             );
             f.render_widget(

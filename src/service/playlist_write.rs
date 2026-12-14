@@ -18,6 +18,29 @@ pub struct PlaylistWriteStatus {
     pub can_retry: bool,
 }
 impl Engine {
+    pub(super) fn preview_playlist_write(
+        &self,
+        source: &PlaylistWriteSource,
+        action: &WriteAction,
+    ) -> Result<Value> {
+        let ids = self.export_ids(source)?;
+        payload(action, &ids)?;
+        let (intent, target) = match action {
+            WriteAction::Create { name, .. } => ("create", name),
+            WriteAction::Add { playlist } => ("add", &playlist.id),
+        };
+        let (scope, revision) = match source {
+            PlaylistWriteSource::Queue { revision } => ("queue", Some(*revision)),
+            PlaylistWriteSource::Entry { revision, .. } => ("entry", Some(*revision)),
+            PlaylistWriteSource::Track { .. } => ("song", None),
+            PlaylistWriteSource::Empty => ("empty", None),
+        };
+        Ok(json!({
+            "dry_run": true, "account_checked": false, "action": intent,
+            "target": target, "scope": scope, "revision": revision, "tracks": ids.len()
+        }))
+    }
+
     fn export_ids(&self, source: &PlaylistWriteSource) -> Result<Vec<String>> {
         let tracks: Vec<&Track> = match source {
             PlaylistWriteSource::Queue { revision } => {

@@ -31,6 +31,10 @@ pub enum Request {
         source: PlaylistWriteSource,
         action: crate::catalog::playlist_write::WriteAction,
     },
+    PreviewPlaylistWrite {
+        source: PlaylistWriteSource,
+        action: crate::catalog::playlist_write::WriteAction,
+    },
     RetryPlaylistWrite,
     CancelOperation(String),
     RetryOperation,

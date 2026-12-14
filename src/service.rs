@@ -286,6 +286,7 @@ impl Engine {
             saved.queue.clear();
         }
         let catalog = Arc::new(Catalog::new(&paths)?);
+        let playlist_write_status = playlist_journal::restore(&paths, &catalog);
         catalog.set_capacity(config.performance.limits().cache_entries);
         let playback = Playback {
             track: saved.queue.current_track().cloned(),
@@ -346,7 +347,7 @@ impl Engine {
             album_tx,
             album_events,
             operation: None,
-            playlist_write_status: None,
+            playlist_write_status,
             playlist_write_task: None,
             playlist_write_retry: None,
             playlist_write_tx,
@@ -558,6 +559,9 @@ impl Engine {
                 let generation = account_generation
                     .context("Confirm the playlist write under the current account")?;
                 self.begin_playlist_write(request, generation)?;
+            }
+            Request::PreviewPlaylistWrite { source, action } => {
+                return self.preview_playlist_write(&source, &action);
             }
             Request::RetryPlaylistWrite => {
                 let expected = self.playlist_write_status.as_ref()

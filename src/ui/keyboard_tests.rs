@@ -1365,3 +1365,46 @@ fn narrow_queue_prioritizes_title_artist_rank_and_entry_id() {
         .unwrap();
     assert!(line.contains("Get Lucky") && line.contains("Daft Punk") && line.contains("#71"));
 }
+
+#[test]
+fn playlist_status_survives_audio_errors_and_clears_on_local_rotation() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = crate::catalog::playlist_tests::paths(dir.path());
+    let generation = auth::token_stamp(&paths).unwrap().generation();
+    let mut app = App::new(Config::default());
+    let snapshot = serde_json::json!({
+        "playback":{}, "queue_len":0,"current":null,"repeat":"off","shuffle":false,
+        "profile":"balanced","pid":1,"browser_pid":null,"backend":"test",
+        "browser_shared":false,"uptime_secs":0,"cache_entries":0,"message":"",
+        "sleep_remaining":null,"account_generation":generation,"audio_error":"Audio failed",
+        "playlist_write":{"id":"key","phase":"uncertain","tracks":0,"result":null,
+            "account_generation":generation,"message":"Check Apple Music before writing again.","can_retry":false}
+    });
+    app.on_status(serde_json::from_value(snapshot).unwrap());
+    assert!(app.status_message().contains("Audio failed"));
+    for c in ":playlist-status".chars() {
+        press(&mut app, KeyCode::Char(c));
+    }
+    assert!(press(&mut app, KeyCode::Enter).is_none());
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(90, 24)).unwrap();
+    let mut render = |app: &mut App| {
+        terminal.draw(|frame| app.render(frame)).unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<String>()
+    };
+    let before = render(&mut app);
+    assert!(before.contains("PLAYLIST WRITE") && before.contains("Check Apple Music"));
+    assert!(!before.contains("playlist-retry"));
+    crate::config::private_write(&paths.config.join("music-user-token"), b"new-fixture").unwrap();
+    drop(app.private_view_guard(&paths));
+    let after = render(&mut app);
+    assert!(!after.contains("Check Apple Music"));
+    assert!(after.contains("No playlist write recorded"));
+    assert!(press(&mut app, KeyCode::Enter).is_none());
+    assert!(app.dialog.is_none());
+}

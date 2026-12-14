@@ -49,6 +49,9 @@ pub enum PlaylistCommand {
     Append(Target),
     /// Create a private empty Apple Music playlist (explicit account write)
     Create {
+        /// Check the local snapshot and print a summary without contacting Apple
+        #[arg(long)]
+        dry_run: bool,
         name: String,
         #[arg(long, default_value = "")]
         description: String,
@@ -57,6 +60,9 @@ pub enum PlaylistCommand {
     },
     /// Save the entire queue as a private Apple Music playlist (account write)
     Save {
+        /// Check the local snapshot and print a summary without contacting Apple
+        #[arg(long)]
+        dry_run: bool,
         name: String,
         #[arg(long, default_value = "")]
         description: String,
@@ -67,6 +73,9 @@ pub enum PlaylistCommand {
     },
     /// Append the queue, or one --song/--entry-id, to an editable Apple playlist
     Add {
+        /// Check the local snapshot and print a summary without contacting Apple
+        #[arg(long)]
+        dry_run: bool,
         #[command(flatten)]
         target: Target,
         #[arg(long, conflicts_with = "entry_id")]
@@ -76,6 +85,8 @@ pub enum PlaylistCommand {
     },
     /// Retry only a definitely rejected write; uncertain writes are blocked
     Retry,
+    /// Show only the current account's playlist write status, if available
+    Status,
 }
 impl PlaylistCommand {
     pub fn request(self, revision: u64, country: &str, generation: Option<u64>) -> Result<Request> {
@@ -115,13 +126,19 @@ impl PlaylistCommand {
                 action,
             }
         };
-        let write = |key: Option<String>, source, action| Request::PlaylistWrite {
-            account_generation: generation,
-            key: key.unwrap_or_else(ipc::operation_key),
-            source,
-            action,
+        let write = |dry_run: bool, key: Option<String>, source, action| {
+            if dry_run {
+                return Request::PreviewPlaylistWrite { source, action };
+            }
+            Request::PlaylistWrite {
+                account_generation: generation,
+                key: key.unwrap_or_else(ipc::operation_key),
+                source,
+                action,
+            }
         };
         Ok(match self {
+            Self::Status => Request::Status,
             Self::List { offset, storefront } => Request::Browse {
                 kind: "playlists".into(),
                 term: String::new(),
@@ -167,20 +184,24 @@ impl PlaylistCommand {
             Self::Next(t) => context(t, ContextAction::PlayNext),
             Self::Append(t) => context(t, ContextAction::Append),
             Self::Create {
+                dry_run,
                 name,
                 description,
                 key,
             } => write(
+                dry_run,
                 key,
                 PlaylistWriteSource::Empty,
                 WriteAction::Create { name, description },
             ),
             Self::Save {
+                dry_run,
                 name,
                 description,
                 key,
                 revision: r,
             } => write(
+                dry_run,
                 key,
                 PlaylistWriteSource::Queue {
                     revision: r.unwrap_or(revision),
@@ -188,6 +209,7 @@ impl PlaylistCommand {
                 WriteAction::Create { name, description },
             ),
             Self::Add {
+                dry_run,
                 target: t,
                 song,
                 entry_id,
@@ -205,7 +227,7 @@ impl PlaylistCommand {
                     (None, None) => PlaylistWriteSource::Queue { revision },
                     _ => anyhow::bail!("Choose song or entry ID"),
                 };
-                write(Some(key), source, WriteAction::Add { playlist })
+                write(dry_run, Some(key), source, WriteAction::Add { playlist })
             }
             Self::Retry => Request::RetryPlaylistWrite,
         })
