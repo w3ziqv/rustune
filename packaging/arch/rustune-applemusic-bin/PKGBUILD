@@ -1,5 +1,5 @@
 pkgname=rustune-applemusic-bin
-pkgver=0.8.0
+pkgver=0.9.0
 pkgrel=1
 pkgdesc='Apple Music terminal client for Linux with native audio playback'
 arch=('x86_64')
@@ -13,7 +13,7 @@ _raw="https://raw.githubusercontent.com/w3ziqv/rustune/v${pkgver}"
 source=("$url/releases/download/v$pkgver/rustune-v$pkgver-x86_64-unknown-linux-gnu.tar.gz"
         "rustune-$pkgver-LICENSE::$_raw/LICENSE"
         "rustune-$pkgver.service::$_raw/packaging/rustune.service")
-sha256sums=('02b2db5502108e5c9fbe4903a70fa5a7a2b52f37288b5adc06714be6803f1dce'
+sha256sums=('0000000000000000000000000000000000000000000000000000000000000000'
             'cab356e69dbcd1fc6bccaa76a6a9e388f8117b629653093b190bc099f1a75387'
             'c0bfda541651e188653cf1eac19f1943b111c5ff7bed29c9166575a2b17e8592')
 

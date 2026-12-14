@@ -33,6 +33,39 @@ class ReleaseTest(unittest.TestCase):
         script.write_text("rustune_version=1.0\n"
                           f"expected='{hashlib.sha256(self.source.read_bytes()).hexdigest()}'\n")
 
+    def test_arch_pins_match_archive_and_release_inputs(self):
+        recipe = self.root / "packaging/arch/rustune-applemusic-bin"
+        recipe.mkdir(parents=True)
+        for path in (self.root / "LICENSE", self.root / "packaging/rustune.service"):
+            path.write_text("test")
+        other = hashlib.sha256(b"test").hexdigest()
+        pkg = recipe / "PKGBUILD"
+        info = recipe / ".SRCINFO"
+        pins = [install.SHA256, other, other]
+        pkg.write_text(f"pkgver={install.VERSION}\nsha256sums=({' '.join(repr(p) for p in pins)})\n")
+        info.write_text(f"pkgver = {install.VERSION}\nsource = {install.URL}\n" +
+                        "".join(f"sha256sums = {pin}\n" for pin in pins))
+        check = verify["check_arch"]
+        check(self.root)
+        for file in (pkg, info):
+            original = file.read_text()
+            for before, after in ((install.SHA256, "f" * 64), (install.VERSION, "0.0.0")):
+                file.write_text(original.replace(before, after))
+                with self.assertRaisesRegex(SystemExit, "Arch"):
+                    check(self.root)
+                file.write_text(original)
+        (self.root / "packaging/rustune.service").write_text("different")
+        with self.assertRaisesRegex(SystemExit, "Arch"):
+            check(self.root)
+
+    def test_build_comparison_only_ignores_the_expected_pin(self):
+        line = f'SHA256 = "{install.SHA256}"'
+        before = line.replace(install.SHA256, "a" * 64)
+        normalize = verify["normalize_pin"]
+        self.assertEqual(normalize(before), normalize(line))
+        self.assertNotEqual(normalize(before), normalize(line + "\nprint(123)"))
+        self.assertNotEqual(normalize(before), normalize(line + "\n" + line))
+
     def test_candidate_pin_exception_is_explicit(self):
         self.assertEqual(len(inspect(self.root, root=self.root, candidate=False)), 3)
         with patch.object(install, "SHA256", "0" * 64):

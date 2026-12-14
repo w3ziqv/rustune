@@ -53,17 +53,62 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
 
 
+ARCH = "packaging/arch/rustune-applemusic-bin"
+
+
+def check_arch(root):
+    """Read the recipe as data. Never source an executable shell recipe here."""
+    recipe = (root / ARCH / "PKGBUILD").read_text()
+    metadata = (root / ARCH / ".SRCINFO").read_text().splitlines()
+    fields = [line.strip().partition(" = ") for line in metadata]
+    expected = [install.SHA256, digest(root / "LICENSE"), digest(root / "packaging/rustune.service")]
+    require(re.findall(r"^pkgver=(.*)$", recipe, re.M) == [install.VERSION] and
+            [v for k, _, v in fields if k == "pkgver"] == [install.VERSION],
+            "Arch package version mismatch")
+    pins = re.findall(r"^sha256sums=\(([^)]*)\)", recipe, re.M)
+    require(len(pins) == 1 and pins[0].split() == [repr(pin) for pin in expected] and
+            [v for k, _, v in fields if k == "sha256sums"] == expected and
+            [v for k, _, v in fields if k == "source"][:1] == [install.URL],
+            "Arch release URL or checksums differ from the verified inputs")
+
+
+def normalize_pin(text):
+    return re.sub(r'(?m)^(SHA256 = "|sha256sums=\(\x27|\s*sha256sums = )[a-f0-9]{64}',
+                  r'\1<PIN>', text, count=1)
+
+
+def check_build_commit(commit):
+    require(re.fullmatch(r"[a-f0-9]{40}", commit), "Expected a full build commit SHA")
+    require(git("merge-base", commit, "HEAD") == commit, "Build commit must be an ancestor")
+    for path in git("diff", "--no-renames", "--name-only", commit, "HEAD").splitlines():
+        if path in {"README.md", "CHANGELOG.md", "SECURITY.md"} or path.startswith("docs/"):
+            continue
+        require(path in {"scripts/install.py", f"{ARCH}/PKGBUILD", f"{ARCH}/.SRCINFO"},
+                f"Code changed since build: {path}")
+        modes = [git("ls-tree", ref, "--", path).split(" ", 1)[0] for ref in (commit, "HEAD")]
+        require(modes[0] == modes[1] and modes[0] in {"100644", "100755"},
+                f"Changed file type or mode in {path}")
+        before, after = (subprocess.check_output(["git", "show", f"{ref}:{path}"], cwd=ROOT)
+                         .decode("utf-8") for ref in (commit, "HEAD"))
+        require(normalize_pin(before) == normalize_pin(after), f"Non-pin change in {path}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--candidate", action="store_true",
                         help="CI only: test a trusted local build before the installer pin is set")
+    parser.add_argument("--build-commit", help="full SHA used to build the binaries before pinning")
     args = parser.parse_args()
     directory = args.directory.resolve()
     commit = git("rev-parse", "HEAD")
     require(not git("status", "--porcelain", "--untracked-files=no"),
             "Commit tracked changes before verifying release files")
     hashes = inspect(directory, candidate=args.candidate)
+    if args.build_commit:
+        check_build_commit(args.build_commit)
+    if not args.candidate:
+        check_arch(ROOT)
     env = dict(os.environ, RUSTUNE_TEST_RELEASE_ARCHIVE=str(directory / install.ASSET),
                RUSTUNE_TEST_PINNED_SHA="0" if args.candidate else "1")
     subprocess.run([sys.executable, "-B", "scripts/test-install.py"],
@@ -75,7 +120,7 @@ def main():
             "Checkout changed during verification")
     packages = tomllib.loads((ROOT / "Cargo.lock").read_text())["package"]
     print(json.dumps({
-        "verification_commit": commit, "version": install.VERSION,
+        "build_commit": args.build_commit, "verification_commit": commit, "version": install.VERSION,
         "mode": "candidate" if args.candidate else "installer_pin",
         "sha256": hashes, "executables": install.PROGRAMS,
         "locked_packages": sorted(f'{p["name"]} {p["version"]}' for p in packages),
