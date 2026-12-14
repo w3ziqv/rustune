@@ -131,22 +131,26 @@ Packaging the same binaries with the same GNU tar and gzip produces identical
 archive bytes. Run `sha256sum -c` from the output directory. The binary archive's
 digest must match `SHA256` in `scripts/install.py` at the release tag.
 
-The CI installer test computes a checksum for the archive it just built.
-That exercises the installer with CI's binaries. Before publishing, run the
-following from the exact source revision to be tagged, with the archive you
-intend to upload. This command checks the digest pinned in the installer and
-installs that archive in an isolated directory with a mocked download.
+CI runs `scripts/verify-release.py --candidate` on locally built artifacts. This
+mode trusts the build and computes its own archive digest. Never use it to
+approve an upload or run binaries downloaded from an untrusted source.
+
+For the release check, place the pinned FFmpeg source archive in the same
+directory as the binary archive and its checksum. Use Python 3.11 or later
+and a clean checkout of the exact revision to be tagged. Stop any running
+Rustune processes before the installer tests.
 
 ```sh
-release_dir=/absolute/path/to/dist
-asset=rustune-v0.8.0-x86_64-unknown-linux-gnu.tar.gz
-(cd "$release_dir" && sha256sum -c "$asset.sha256") &&
-RUSTUNE_TEST_PINNED_SHA=1 RUSTUNE_TEST_RELEASE_ARCHIVE="$release_dir/$asset" \
-    python3 -B scripts/test-install.py
+python3 -B scripts/verify-release.py dist > dist/verification.json
 ```
 
-Both commands must succeed. Upload the verified archive unchanged, together
-with its checksum and the FFmpeg source asset below.
+The default check compares the three package versions, archive pin, checksum
+file and FFmpeg source pin. It exercises the installer offline in a temporary
+profile, then checks the files again. The JSON report records the verification
+commit, file hashes and packages in Cargo.lock. It does not attest to the
+origin of the build or identify every dynamically linked library.
+Only upload the same three files after a successful `installer_pin` check.
+Run the same check on the downloaded release assets before announcing them.
 
 The release's audio helper uses FFmpeg 9.0.2 under the LGPL (2.1 or later).
 Publish the exact `ffmpeg-9.0.2.tar.xz` downloaded by the build script alongside

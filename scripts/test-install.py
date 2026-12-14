@@ -376,6 +376,31 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(tuple((prefix / name).read_bytes() for name in installer.PROGRAMS), old_bytes)
 
     @unittest.skipUnless(release_archive, "pass RUSTUNE_TEST_RELEASE_ARCHIVE to check built executables")
+    def test_upgrade_to_built_pair_preserves_profile_and_previous_binaries(self):
+        with patch.object(installer, "VERSION", "0.5.0"):
+            self.fixture()
+            self.assertEqual(self.run_installer()[0], 0)
+        old = self.current.resolve()
+        binaries = self.installed()
+        profile = {
+            self.root / "config/rustune/config.toml": b"volume = 0.37\nrestore_queue = true\n",
+            self.root / "data/rustune/state.json": b'{"queue":{"tracks":[{"id":"42","kind":"songs"}],"current":0}}',
+        }
+        for path, content in profile.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+            path.chmod(0o600)
+        shutil.copyfile(release_archive, self.archive)
+        code, _, error = self.run_installer(digest=installer.SHA256 if pinned_release else None)
+        self.assertEqual(code, 0, error)
+        self.assertNotEqual(self.current.resolve(), old)
+        self.assertEqual(tuple((old / name).read_bytes() for name in installer.PROGRAMS), binaries)
+        for path, content in profile.items():
+            self.assertEqual(path.read_bytes(), content)
+        for name in installer.PROGRAMS:
+            self.assertEqual((self.bin / name).resolve().parent, self.current.resolve())
+
+    @unittest.skipUnless(release_archive, "pass RUSTUNE_TEST_RELEASE_ARCHIVE to check built executables")
     def test_built_pair_and_doctor(self):
         shutil.copyfile(release_archive, self.archive)
         code, _, error = self.run_installer(

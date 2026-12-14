@@ -1,9 +1,27 @@
 name: Rust
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * 1'
 permissions:
   contents: read
 jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+      - name: Audit locked dependencies for known vulnerabilities
+        run: |
+          cargo install cargo-audit --version '=0.22.2' --locked
+          cargo audit --file Cargo.lock --no-yanked
   check:
+    needs: audit
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     strategy:
       matrix:
@@ -19,11 +37,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y dbus build-essential pkg-config python3 libasound2-dev libssl-dev libclang-dev
-      - name: Audit locked dependencies for known vulnerabilities
-        if: matrix.toolchain == 'stable'
-        run: |
-          cargo install cargo-audit --version '=0.22.2' --locked
-          cargo audit --file Cargo.lock --no-yanked
       - name: Build pinned minimal FFmpeg and native executables
         run: scripts/build-slim-audio.sh
       - name: Use the private FFmpeg build for checks
@@ -35,9 +48,10 @@ jobs:
       - run: cargo test --locked --features rustune-audio/slim-ffmpeg
       - run: cargo build --locked --release --workspace --features rustune-audio/slim-ffmpeg
 
-      - name: Exercise installer with CI-built binaries and their computed checksum
+      - name: Check candidate artifacts and exercise the installer offline
         run: |
-          scripts/package-release.sh target/release "$RUNNER_TEMP/rustune-dist"
-          asset=$(find "$RUNNER_TEMP/rustune-dist" -maxdepth 1 -name '*.tar.gz')
-          # The release uploader separately tests the exact archive with RUSTUNE_TEST_PINNED_SHA=1.
-          RUSTUNE_TEST_PINNED_SHA=0 RUSTUNE_TEST_RELEASE_ARCHIVE="$asset" python3 -B scripts/test-install.py
+          python3 -B scripts/test-release.py
+          dist="$RUNNER_TEMP/rustune-dist"
+          scripts/package-release.sh target/release "$dist"
+          cp "$HOME/.cache/rustune-build/ffmpeg-9.0.2.tar.xz" "$dist/"
+          python3 -B scripts/verify-release.py --candidate "$dist" > "$RUNNER_TEMP/rustune-components.json"

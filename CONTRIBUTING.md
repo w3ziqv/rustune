@@ -13,6 +13,8 @@ artwork, uses an artificial token and never verifies Apple authentication/audio.
 `dbus-run-session -- python3 scripts/verify-login.py target/release/rustune` checks
 real masked CLI/TUI input, private storage, cancellation and service cleanup.
 
-The native playback engine is unavailable. Do not claim complete-song playback,
+The native engine runs in the separate `rustune-audio` helper. A full playback
+test needs a compatible CDM and a subscribed account. Keep those local.
+Do not claim complete-song playback,
 measured source formats or account acceptance from a local token file or mocked
 protocol. Do not add browser controllers, credential extraction or DRM bypasses.
