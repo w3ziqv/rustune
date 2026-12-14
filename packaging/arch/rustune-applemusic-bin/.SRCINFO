@@ -21,7 +21,7 @@ pkgbase = rustune-applemusic-bin
 	source = https://github.com/w3ziqv/rustune/releases/download/v0.9.0/rustune-v0.9.0-x86_64-unknown-linux-gnu.tar.gz
 	source = rustune-0.9.0-LICENSE::https://raw.githubusercontent.com/w3ziqv/rustune/v0.9.0/LICENSE
 	source = rustune-0.9.0.service::https://raw.githubusercontent.com/w3ziqv/rustune/v0.9.0/packaging/rustune.service
-	sha256sums = cb572b5dd14be381af3a6ecf13d72bdf975fab35c9f15a1542ec99766ed222cc
+	sha256sums = a5116a835de3ab4ef59ea28f9f20e9fe74ba847dd433efc138d3bb3ce4f42900
 	sha256sums = cab356e69dbcd1fc6bccaa76a6a9e388f8117b629653093b190bc099f1a75387
 	sha256sums = c0bfda541651e188653cf1eac19f1943b111c5ff7bed29c9166575a2b17e8592
 

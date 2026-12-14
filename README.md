@@ -45,6 +45,14 @@ The [installer](scripts/install.py) checks the archive’s SHA-256 digest and in
 
 The demo shows live playback in Xfce Terminal using the v0.7.1 interface. The audio helper was built with proxy support for the recording environment.
 
+## Updates
+
+Type `:update` or click the **Update** badge. Review the version, then press
+**Y** to download and verify the package. Managed home installs switch both
+programs together. Arch packages use pacman and still require your approval.
+The client checks GitHub Releases in the background on startup, caches successful
+checks for a day and includes prereleases. [Update options and privacy](docs/installation.md#updates-inside-rustune).
+
 ## Playback
 
 For the Arch package use `/usr/bin/rustune` in the following commands. For the home installer use the paths shown below.
@@ -124,6 +132,7 @@ These screenshots come from the [v0.3 interface report](docs/validation/2026-11-
 
 Open Settings with `7`. New installs use Graphite. Upgrades preserve explicit theme choices, credentials and queue data.
 
+- **Themes** opens with `:themes`. Preview Prism, Aurora, Ember, Glacier and Dusk with the arrow keys. Press Enter to save or Esc to go back. You can also click a palette to preview it and click it again to apply.
 - **Account & privacy** includes [search history](docs/configuration.md#local-search-history). Type `:history` to reuse or remove a query. Turn off **Save public searches** to keep existing entries without recording new ones.
 - [**Artwork style**](docs/configuration.md#album-covers) defaults to **Auto** for new profiles. It uses smooth covers in compatible terminals and Unicode half blocks elsewhere. Upgrades keep your previous style.
 - **Lyrics** follow the current verse when timing is available. You can scroll manually or preview another song without interrupting playback. [Lyrics lookup](docs/lyrics.md) distinguishes instrumental tracks, missing lyrics and failed requests.

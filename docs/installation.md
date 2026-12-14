@@ -10,7 +10,7 @@ before switching versions. If you have the local package, check its checksum
 against a trusted copy, then run in its download directory
 
 ```sh
-sudo pacman -U ./rustune-applemusic-bin-0.9.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./rustune-applemusic-bin-0.9.0-2-x86_64.pkg.tar.zst
 /usr/bin/rustune --version
 /usr/bin/rustune doctor
 /usr/bin/rustune
@@ -21,7 +21,9 @@ For a standalone daemon, use `rustune ctl shutdown` after closing your TUI.
 Check the service version in `doctor` after starting the new build.
 A compatible helper protocol alone does not establish that the daemon has restarted.
 
-For later versions use the new filename with `pacman -U`. A standalone package
+Use `:update` for future releases or repeat `pacman -U` with the new filename.
+For a packaging-only revision such as 0.9.0-1 to 0.9.0-2, use the local
+package command above. A standalone package
 does not register an update repository. This project has not published an AUR
 entry or a pacman repository for this recipe.
 
@@ -50,6 +52,42 @@ Keep your XDG data, configuration and cache. Use
 `/usr/bin/rustune login` for initial setup and `/usr/bin/rustune` to launch.
 Playback still needs a subscription, valid credentials and a compatible
 user-supplied CDM.
+
+## Updates inside Rustune
+
+Press `7` and choose **Check for updates** or type `:update`. The client checks
+the 20 most recent entries in the public GitHub Releases feed for
+`w3ziqv/rustune`. It compares numeric `vMAJOR.MINOR.PATCH` tags, including
+published GitHub prereleases. Drafts, development suffixes and downgrades
+are excluded. Running an unpublished build can therefore show “up to date”.
+
+At startup the TUI checks asynchronously. Successful checks cache a version
+for 24 hours. Set `check_updates = false` in config.toml or launch with
+`RUSTUNE_NO_UPDATE_CHECK=1` to skip automatic checks. The command still works.
+Requests identify Rustune and its version. They send no Apple credentials,
+playlist data or GitHub token. GitHub receives the connection's public IP.
+
+When the badge appears, click it to review the update. Click **Y Update** or
+press **Y** to download. Esc cancels before installation. The client
+rechecks the release, limits the download to 32 MiB and compares its size and
+SHA-256 with the GitHub asset metadata. This trusts GitHub and the publisher.
+A digest does not replace a publisher signature. Missing data, changed versions
+or a failed check leave the current installation running.
+
+- The managed home installation uses the shared installer bundled into the
+  client and `/usr/bin/python3`. It tests both programs and switches the
+  active pair together. Close any other Rustune clients first.
+- The Arch installation checks ownership of `/usr/bin/rustune`, the downloaded
+  package name and version. It hands over to `sudo pacman -U` in your terminal.
+  Review the transaction before confirming. Rustune never collects a password
+  or bypasses the system signature policy. Use the local package command
+  if sudo is unavailable.
+- Other installations show the release and leave file replacement to the
+  original package manager or a source build.
+
+Installation stops the service, including playback for other clients.
+After success Rustune opens again. If an install fails after shutdown,
+reopen the previous build and run `rustune doctor`.
 
 ## Prebuilt release
 
@@ -205,7 +243,12 @@ file, Arch metadata, license and service digests, and FFmpeg source pin. It exer
 profile, then checks the files again. The JSON report records the verification
 commit, file hashes and packages in Cargo.lock. It does not attest to the
 origin of the build or identify every dynamically linked library.
-Only upload the same three files after a successful `installer_pin` check.
+Keep the three verified files unchanged. To support in-app updates on Arch,
+also attach one tested [Arch binary package](../packaging/arch/README.md)
+built from the same archive. Its name must be
+`rustune-applemusic-bin-VERSION-PKGREL-x86_64.pkg.tar.zst`, with a positive
+integer PKGREL. Check its digest separately. The updater requires GitHub
+asset SHA-256 metadata on the matching package.
 Run the same check on the downloaded release assets before announcing them.
 
 The release's audio helper uses FFmpeg 9.0.3 under the LGPL (2.1 or later).

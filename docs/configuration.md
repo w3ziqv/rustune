@@ -9,6 +9,7 @@ under XDG runtime, with a private data-directory fallback.
 performance = "balanced"
 catalog_country = "PL"
 theme = "graphite"
+check_updates = true
 artwork = true
 lyrics = true
 artwork_protocol = "auto"
@@ -211,3 +212,17 @@ In `doctor --json`, `cdm_present` only indicates file presence. A
 `cdm_state` of `ready_to_try` confirms local checks. Compatibility, account
 acceptance and playback still need a playback attempt. Review the report
 before sharing it. Missing session D-Bus affects desktop integration only.
+
+## Theme gallery
+
+Use `:themes` or select **Theme** in Settings. Scroll or press the arrow keys
+to preview a palette. Enter applies it and Esc cancels. Click a row to preview
+it, then click the selected row to save. For direct selection use
+`:theme prism`, `:theme aurora`, `:theme ember`, `:theme glacier` or `:theme dusk`.
+Older names and custom colors remain available. Graphite stays the default.
+
+## Update checks
+
+Set `check_updates = false` to disable the startup GitHub Releases request.
+Use `:update` for a manual check. See [installation](installation.md#updates-inside-rustune)
+for platform requirements and the confirmation steps.

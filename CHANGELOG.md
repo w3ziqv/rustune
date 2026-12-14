@@ -2,6 +2,13 @@
 
 ## v0.9.0
 
+- Preview five new themes with `:themes`. Try Prism, Aurora, Ember, Glacier
+  or Dusk. Enter saves the selection and Esc restores the previous palette.
+- Click the Update badge or type `:update` to review GitHub Releases.
+  Managed home and Arch installations can verify and install a matching
+  download. Arch asks for pacman approval. Automatic startup checks can be
+  disabled with `check_updates = false`.
+
 - Preview a playlist change with `rustune playlist save 'Mix' --dry-run`.
   Check the last result with `:playlist-status` or `rustune playlist status`.
   If a response was lost, check Apple Music before starting another write.

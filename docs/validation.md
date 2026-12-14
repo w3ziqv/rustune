@@ -3,14 +3,15 @@
 ## Rustune 0.9.0 candidate
 
 The x86_64 Linux build passed formatting, Clippy with warnings denied and
-278 automated Rust tests. All four optional tests ran separately, covering
+287 automated Rust tests. Five optional tests ran separately, covering
+the public GitHub release feed,
 public Apple artwork, public lyrics, a player layout with synthetic lyrics
 and a 10,000-entry queue. RustSec reported no known vulnerabilities in 343
 locked dependencies on 14 December 2026. This scan excludes yanked packages
 and does not cover native libraries. The build used FFmpeg 9.0.3 after
 checking its upstream PGP signature and SHA-256 digest.
 
-The PTY checks covered 67 keyboard and 137 mouse checks, 14 artwork probes,
+The PTY checks covered 70 keyboard and 137 mouse checks, 14 artwork probes,
 cover colors, playlist confirmation, signals, masked login at three widths,
 queue edits and restart. All 96 checks in the functional smoke passed on the
 installed package, including explicit confirmation for logout. The account
@@ -18,7 +19,7 @@ data was synthetic. Public artwork and lyrics were fetched independently.
 
 The release archive repacked identically. Six release verification tests and
 18 offline installer tests passed. An isolated pacman 7 database upgraded
-`rustune-applemusic-bin` from 0.8.0-1 to 0.9.0-1. All 12 package entries
+`rustune-applemusic-bin` from 0.8.0-1 to 0.9.0-1 and then 0.9.0-2. All 12 package entries
 passed `pacman -Qkk` and both executables matched the verified archive.
 The package was made on Debian with dependency checks skipped in makepkg.
 Dependencies were resolved separately against Arch core and extra databases.
@@ -26,6 +27,18 @@ The upgrade used fakeroot and assumed the runtime packages were installed.
 In a separate check, the Arch loader and extracted Arch libraries ran the
 daemon, a duplicate queue, a playlist preview and the audio helper handshake.
 These checks do not cover a full Arch desktop or a physical sound device.
+
+The gallery and updater build passed PTY checks. A subsequent change moved
+release DNS off the Tokio blocking pool to avoid delaying exit on a machine
+with failed DNS. The 14 artwork probes passed again with that fix and
+automatic release checks enabled. A private profile used a synthetic cached
+0.9.1 notice to test the click target and explicit confirmation. The real
+public feed rejected the stale hint before installation. A local fixture
+tested the embedded home installer separately. It activated two synthetic
+0.9.1 executables and relaunched the fixture. A bad digest or mismatched
+binary version left the old pair in place. No actual 0.9.1 was published
+or installed. A live update from a newer release and interactive sudo on a
+physical Arch system are still unverified.
 
 A profile created by the verified 0.8.0 release retained both occurrences
 of a song, order and volume 0.37 without starting playback. Five playlist
@@ -35,7 +48,7 @@ The last documented [complete-song check](https://github.com/w3ziqv/rustune/rele
 used v0.6.1.
 
 In a [five-second idle sample](validation/2026-12-14-idle-090.json), the
-TUI and service used 14,604 KiB RSS, 8,562 KiB PSS and about 0.4% of one
+TUI and service used 18,964 KiB RSS, 11,155 KiB PSS and about 0.2% of one
 core. No browser or audio helper was running. On a 10,000-entry synthetic
 queue, 241 annotated page replies totaled 2,375,692 bytes. The legacy format
 used 14,089,828 bytes for the same requests. These are two wire formats on
