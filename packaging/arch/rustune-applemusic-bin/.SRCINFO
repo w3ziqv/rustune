@@ -1,0 +1,28 @@
+pkgbase = rustune-applemusic-bin
+	pkgdesc = Apple Music terminal client for Linux with native audio playback
+	pkgver = 0.8.0
+	pkgrel = 1
+	url = https://github.com/w3ziqv/rustune
+	arch = x86_64
+	license = MIT
+	license = LGPL-2.1-or-later
+	depends = alsa-lib
+	depends = ca-certificates
+	depends = glibc>=2.39
+	depends = libgcc
+	depends = libstdc++
+	depends = openssl-3
+	optdepends = dbus: desktop media controls
+	conflicts = rustune
+	conflicts = rustune-bin
+	conflicts = rustune-git
+	options = !strip
+	options = !debug
+	source = https://github.com/w3ziqv/rustune/releases/download/v0.8.0/rustune-v0.8.0-x86_64-unknown-linux-gnu.tar.gz
+	source = rustune-0.8.0-LICENSE::https://raw.githubusercontent.com/w3ziqv/rustune/v0.8.0/LICENSE
+	source = rustune-0.8.0.service::https://raw.githubusercontent.com/w3ziqv/rustune/v0.8.0/packaging/rustune.service
+	sha256sums = 02b2db5502108e5c9fbe4903a70fa5a7a2b52f37288b5adc06714be6803f1dce
+	sha256sums = cab356e69dbcd1fc6bccaa76a6a9e388f8117b629653093b190bc099f1a75387
+	sha256sums = c0bfda541651e188653cf1eac19f1943b111c5ff7bed29c9166575a2b17e8592
+
+pkgname = rustune-applemusic-bin

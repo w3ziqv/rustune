@@ -1,5 +1,43 @@
 # Installation
 
+## Arch Linux x86_64
+
+Use **rustune-applemusic-bin** for this Apple Music client. The similarly named
+`rustune-bin` on AUR is a different application. Stop any running Rustune service
+before switching versions. If you have the local package, check its checksum
+against a trusted copy, then run in its download directory
+
+```sh
+sudo pacman -U ./rustune-applemusic-bin-0.8.0-1-x86_64.pkg.tar.zst
+/usr/bin/rustune doctor
+```
+
+For later versions use the new filename with `pacman -U`. A standalone package
+does not register an update repository. This project has not published an AUR
+entry or a pacman repository for this recipe.
+
+Alternatively, from a checkout containing the [recipe](../packaging/arch/rustune-applemusic-bin/PKGBUILD),
+install `base-devel` and run the following as a regular user from the repository root.
+Review the recipe before running it.
+
+```sh
+cd packaging/arch/rustune-applemusic-bin
+makepkg -si
+```
+
+The recipe checks the release archive and installs both executables under
+`/usr/bin` without compiling Rust. It also installs an optional systemd user unit
+without enabling it. For updates, pull the updated recipe, review it and repeat
+`makepkg -si`. [Packaging notes](../packaging/arch/README.md) cover distribution.
+
+If you previously used the home installer, check `type -a rustune` and
+`systemctl --user cat rustune.service`. A previous executable or user unit
+in your home directory can take precedence. Back up any old launchers before
+moving them aside. Keep your XDG data, configuration and cache. Use
+`/usr/bin/rustune login` for initial setup and `/usr/bin/rustune` to launch.
+Playback still needs a subscription, valid credentials and a compatible
+user-supplied CDM.
+
 ## Prebuilt release
 
 On x86_64 GNU/Linux with glibc 2.39 or newer, run this command as your regular

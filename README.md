@@ -18,6 +18,9 @@ A native terminal player built with Rust and Ratatui.
 
 ## Installation
 
+**Arch Linux x86_64** users can [install the binary package with pacman](docs/installation.md#arch-linux-x86_64).
+The package is called `rustune-applemusic-bin`. The AUR package `rustune-bin` is a different player.
+
 The prebuilt release supports **x86_64 Linux with glibc 2.39 or newer**. Run the installer as your regular user with Bash, curl and Python 3.9+. To upgrade, quit Rustune and stop any running service with `rustune ctl shutdown`.
 
 ```bash

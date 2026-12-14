@@ -1,0 +1,35 @@
+pkgname=rustune-applemusic-bin
+pkgver=0.8.0
+pkgrel=1
+pkgdesc='Apple Music terminal client for Linux with native audio playback'
+arch=('x86_64')
+url='https://github.com/w3ziqv/rustune'
+license=('MIT' 'LGPL-2.1-or-later')
+depends=('alsa-lib' 'ca-certificates' 'glibc>=2.39' 'libgcc' 'libstdc++' 'openssl-3')
+optdepends=('dbus: desktop media controls')
+conflicts=('rustune' 'rustune-bin' 'rustune-git')
+options=('!strip' '!debug')
+_raw="https://raw.githubusercontent.com/w3ziqv/rustune/v${pkgver}"
+source=("$url/releases/download/v$pkgver/rustune-v$pkgver-x86_64-unknown-linux-gnu.tar.gz"
+        "rustune-$pkgver-LICENSE::$_raw/LICENSE"
+        "rustune-$pkgver.service::$_raw/packaging/rustune.service")
+sha256sums=('02b2db5502108e5c9fbe4903a70fa5a7a2b52f37288b5adc06714be6803f1dce'
+            'cab356e69dbcd1fc6bccaa76a6a9e388f8117b629653093b190bc099f1a75387'
+            'c0bfda541651e188653cf1eac19f1943b111c5ff7bed29c9166575a2b17e8592')
+
+check() {
+  local program
+  for program in rustune rustune-audio; do
+    [[ -f $program && ! -L $program && -x $program ]] || return 1
+    [[ $(./"$program" --version) == "$program $pkgver" ]] || return 1
+  done
+}
+
+package() {
+  install -Dm755 rustune rustune-audio -t "$pkgdir/usr/bin/"
+  install -Dm644 "rustune-$pkgver-LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  local unit="$pkgdir/usr/lib/systemd/user/rustune.service"
+  install -Dm644 "rustune-$pkgver.service" "$unit"
+  sed -i 's|^ExecStart=%h/.local/bin/rustune daemon$|ExecStart=/usr/bin/rustune daemon|' "$unit"
+  grep -Fxq 'ExecStart=/usr/bin/rustune daemon' "$unit" || return 1
+}
