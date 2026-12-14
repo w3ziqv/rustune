@@ -101,8 +101,27 @@ fn trusted(url: &reqwest::Url) -> bool {
             )
         )
 }
+// Do not pin Tokio's blocking pool on getaddrinfo. A disconnected machine
+// can take several seconds to resolve a name even after the TUI has quit.
+struct UpdateDns;
+impl reqwest::dns::Resolve for UpdateDns {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        use std::net::ToSocketAddrs;
+        Box::pin(async move {
+            let (send, recv) = tokio::sync::oneshot::channel();
+            std::thread::Builder::new()
+                .name("release-dns".into())
+                .spawn(move || {
+                    let _ = send.send((name.as_str(), 0).to_socket_addrs());
+                })?;
+            let addresses: reqwest::dns::Addrs = Box::new(recv.await??);
+            Ok(addresses)
+        })
+    }
+}
 fn client() -> Result<Client> {
     Ok(Client::builder()
+        .dns_resolver(std::sync::Arc::new(UpdateDns))
         .user_agent(concat!("Rustune/", env!("CARGO_PKG_VERSION")))
         .https_only(true)
         .connect_timeout(Duration::from_secs(5))

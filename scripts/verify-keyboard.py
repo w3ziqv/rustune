@@ -142,7 +142,13 @@ with tempfile.TemporaryDirectory(prefix='rustune-keyboard-') as directory:
         menu(0);send(b'/Queen Bohemian Rhapsody\r');wait(lambda:' results · ' in screen.display[-1] and 'Bohemian' in text(),'public search works after token save in changed storefront')
         check(rpc('history')['data']==[],'public searches stay out of paused history')
         check(not status()['playback']['authorized'] and status()['browser_pid'] is None,'saved token never falsely enables account/browser/audio')
-        menu(6);send(b'\x1b[B'*16+b'\r');tui.wait(timeout=5);check(tui.returncode==0,'arrow-selected Quit exits cleanly')
+        menu(6)
+        for _ in range(32):
+            if '› Quit' in text():
+                break
+            send(b'\x1b[B')
+        check('› Quit' in text(),'keyboard reaches the last setting')
+        send(b'\r');tui.wait(timeout=5);check(tui.returncode==0,'arrow-selected Quit exits cleanly')
         report['success']=True
     except Exception as error:report['success']=False;report['failure']=str(error)
     finally:

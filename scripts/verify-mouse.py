@@ -555,9 +555,15 @@ with tempfile.TemporaryDirectory(prefix="rustune-pty-playlist-") as folder:
             expect("equalizer scroll returns to Enabled", lambda: seen("› Enabled"))
             type_keys(b"7")
             expect("short Settings opens", lambda: seen("SETTINGS"))
-            type_keys(wheel(30, 7), 18)
+            for _ in range(32):
+                if seen("  Quit"):
+                    break
+                type_keys(wheel(30, 7))
             expect("settings wheel reaches Quit without acting", lambda: seen("  Quit"))
-            type_keys(wheel(30, 7, False), 18)
+            for _ in range(32):
+                if seen("Music User Token"):
+                    break
+                type_keys(wheel(30, 7, False))
             expect("settings wheel returns to token row", lambda: seen("Music User Token"))
             type_keys(b":audio\r")
             expect("audio information opens", lambda: seen("AUDIO INFORMATION"))
