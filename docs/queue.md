@@ -25,9 +25,13 @@ Jeśli audio zawiedzie już po zastąpieniu kolejki, użyj `:undo`, aby przywró
 poprzednią kolejkę. Podpowiedź znika po kolejnej zmianie kolejki. Kontrola
 lokalna nie potwierdza ważności subskrypcji ani działania modułu CDM.
 
-Queue pokazuje odrębne zaznaczenie, znacznik bieżącego wpisu, rzeczywistą kolejność nadchodzących `[next N]`, źródło/kontekst, trwały `#entry_id`, shuffle i repeat. Enter → Play uruchamia istniejące wystąpienie. Delete / Remove and advance usuwa konkretne wystąpienie; bieżący wpis przechodzi do następnego ze stanem playing/paused, a po zatrzymaniu pozostaje zatrzymany. J/K lub menu przenoszą wpis w widocznej kolejności. Przeniesienie bieżącego wpisu zachowuje jego tożsamość i audio; dalszy ciąg wynika z jego nowego miejsca. Edycja anuluje nawigację do przodu z historii, aby ręczny porządek był wiążący.
+W tabeli kolejki `▌` zaznacza wybrany wiersz, `◆` oznacza bieżący utwór podczas pauzy lub po zatrzymaniu, a `▶` podczas odtwarzania. Znak `›` wskazuje następny utwór. Numer wiersza zmienia się po przesunięciu. W szerokim oknie panel po lewej pokazuje trwały identyfikator wybranego wpisu (`Selected #`), a w miarę dostępnego miejsca także jego pozycję w kolejności odtwarzania i źródło. W widoku tekstowym szukaj oznaczeń `[next N]`.
 
-`:clear` usuwa nadchodzące (i zbędną historię), zachowując bieżący wpis, pozycję, pauzę, shuffle i repeat. Po jego EOF usługa się zatrzymuje także przy repeat one/all; nowe dodanie ponownie umożliwia dalszy ciąg. `u` w Queue lub `:undo` przywraca jeden poprzedni snapshot sprzed ostatniego zastąpienia/wyczyszczenia. Audio zostaje zatrzymane; dawnej pozycji i dźwięku nie odtwarzamy. Snapshot ma maksymalnie jedną ograniczoną sesję i nie przetrwa restartu.
+Enter → Play uruchamia wybrane wystąpienie. Delete usuwa ten wpis. Jeśli był bieżący, kolejka przechodzi do następnego z zachowaniem stanu odtwarzania, pauzy lub zatrzymania. Klawisze J i K przesuwają wpis w dół i w górę. Po zatwierdzeniu zmiany zaznaczenie podąża za wpisem także na sąsiednią stronę. Przeniesienie bieżącego wpisu zachowuje jego tożsamość i dźwięk. Edycja anuluje nawigację do przodu w historii.
+
+`:clear` usuwa nadchodzące wpisy i zbędną historię. Bieżący utwór, pozycja, pauza, shuffle i repeat pozostają bez zmian. Po zakończeniu utworu usługa zatrzymuje odtwarzanie również przy repeat one/all. Dodanie utworów ponownie umożliwia dalsze odtwarzanie.
+
+Klawisz `u` w Queue lub polecenie `:undo` cofa ostatnie przesunięcie, usunięcie, zastąpienie lub wyczyszczenie kolejki. Cofnięcie przesunięcia lub usunięcia zachowuje bieżące odtwarzanie. Jeśli po usunięciu utworu zaczął już grać kolejny, przywrócenie wpisu nie przewija muzyki. Cofnięcie zastąpienia lub wyczyszczenia przywraca poprzednią kolejkę z zatrzymanym dźwiękiem. Można cofnąć tylko jedną zmianę, dopóki rewizja się zgadza. Restart usługi usuwa historię cofania.
 
 MPRIS Previous przechodzi do poprzedniego wystąpienia w kolejce. MPRIS Next i Previous zachowują pauzę lub zatrzymanie. SetPosition używa ścieżki wystąpienia z `Metadata`. Po aktualizacji klient powinien ponownie odczytać tę ścieżkę.
 

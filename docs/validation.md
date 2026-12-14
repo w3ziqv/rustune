@@ -2,6 +2,11 @@
 
 ## Rustune 0.9.0 candidate
 
+[Arch revision 3 and the terminal layout](validation/2026-12-14-terminal-ui.md)
+cover the latest UI tests, queue edits and memory comparison.
+
+### Earlier candidate checks
+
 The x86_64 Linux build passed formatting, Clippy with warnings denied and
 287 automated Rust tests. Five optional tests ran separately, covering
 the public GitHub release feed,

@@ -2,6 +2,12 @@
 
 ## v0.9.0
 
+- Keep the player and cover visible while browsing in wide terminals.
+  Numbered tabs work with the mouse. Smaller terminals give the list more room.
+- Follow a song across queue pages with `J` and `K`. Press `u` to undo
+  the last move or removal without restarting the current song.
+- Keep only the data needed to reverse a single edit, read saved queues
+  through a bounded buffer and avoid duplicating tracks in the list view.
 - Preview five new themes with `:themes`. Try Prism, Aurora, Ember, Glacier
   or Dusk. Enter saves the selection and Esc restores the previous palette.
 - Click the Update badge or type `:update` to review GitHub Releases.

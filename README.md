@@ -6,7 +6,9 @@ A native terminal player built with Rust and Ratatui.
 
 [Install](#installation) · [Set up playback](#playback) · [Keys](#keys) · [Settings](#settings) · [Changelog](CHANGELOG.md)
 
-<img src="docs/screenshots/rustune-readme.gif" width="576" alt="M83’s Midnight City keeps playing as the user searches for Pink Floyd’s The Wall, moves from track 25 to 26 with Page Down, and queues Outside the Wall.">
+<img src="docs/screenshots/rustune-readme.gif" width="960" alt="Moving Space Song up in the queue, removing it, undoing the removal and previewing themes in Rustune.">
+
+[Watch the 1080p demo](docs/screenshots/rustune-readme.mp4) · Sample queue from the public catalog · Playback stopped
 
 **v0.9.0 prerelease candidate** · [Published builds](https://github.com/w3ziqv/rustune/releases) · [Static screenshots](#screenshots) · [MIT license](LICENSE)
 
@@ -41,9 +43,9 @@ The [installer](scripts/install.py) checks the archive’s SHA-256 digest and in
 ~/.local/bin/rustune
 ```
 
-**Try the demo yourself.** Press <kbd>/</kbd> and then <kbd>Tab</kbd> to search albums. Type `The Wall`, open the Pink Floyd album and press <kbd>PgDn</kbd> to reach track 26 on the Balanced profile. Press <kbd>Enter</kbd>, choose **Append to end**, then press <kbd>4</kbd> to see the queue.
+**Try the demo yourself.** Press <kbd>/</kbd> to search for songs. Use <kbd>a</kbd> on a few results to build a queue, then press <kbd>4</kbd>. Select a song and use <kbd>K</kbd> to move it up or <kbd>J</kbd> to move it down. Press <kbd>Delete</kbd> to remove it and <kbd>u</kbd> to bring it back.
 
-The demo shows live playback in Xfce Terminal using the v0.7.1 interface. The audio helper was built with proxy support for the recording environment.
+Type `:themes` to preview colors over the queue. Press <kbd>Enter</kbd> to save or <kbd>Esc</kbd> to keep your original theme.
 
 ## Updates
 
@@ -88,7 +90,7 @@ Press <kbd>?</kbd> for your current bindings. Use the number keys to switch view
 | Open search history | `:history` |
 | Move a queued track | `J` `K` |
 | Remove a queued track | `Delete` |
-| Undo replacing or clearing the queue | `u` |
+| Undo the last move, removal, replacement or clear | `u` |
 | Preview lyrics, follow the verse or retry | `l`, `f` or `R` |
 | Open equalizer or settings | `e` or `,` |
 | Quit | `q` or `Ctrl+C` |
@@ -116,15 +118,19 @@ minutes in the player and seconds in the CLI.
 ## Screenshots
 
 <details>
-<summary>Now Playing with smooth artwork, Search and Settings</summary>
+<summary>Wide queue, compact queue and settings in v0.9.0</summary>
 
-![Now Playing with a smooth cover in Kitty](docs/screenshots/smooth-now-playing.png)
+At 130 columns and 28 rows or more, the player stays visible while you browse. The bar marks the selected row. The diamond marks the current song while stopped, and the chevron marks the next song.
 
-![Search in a live Kitty terminal](docs/screenshots/search.png)
+![Queue with album artwork, track titles, artists and durations](docs/screenshots/rustune-queue.png)
 
-![Settings during native playback](docs/screenshots/settings.png)
+In an 80 × 24 terminal the list gets the full width. Press Esc to reach navigation from the list.
 
-These screenshots come from the [v0.3 interface report](docs/validation/2026-11-15-clean-tui.md). The layout takes inspiration from [Yami](https://github.com/Trendorin/yami).
+![Compact queue at 80 columns and 24 rows](docs/screenshots/rustune-compact.png)
+
+![Settings with account, playback, appearance and diagnostic controls](docs/screenshots/rustune-settings.png)
+
+These captures use Prism with playback stopped. Graphite is the default. The layout takes inspiration from [Yami](https://github.com/Trendorin/yami).
 
 </details>
 
