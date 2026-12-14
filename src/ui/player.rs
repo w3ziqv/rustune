@@ -4,7 +4,7 @@ use crate::lyrics::LyricsState;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Layout, Position, Rect, Size},
-    style::{Modifier, Style},
+    style::{Modifier, Style, Stylize},
     text::Line,
     widgets::{Block, Gauge, Paragraph, Wrap},
 };
@@ -148,9 +148,9 @@ pub(super) fn render(app: &App, f: &mut Frame, area: Rect, p: Palette) {
     });
     f.render_widget(
         Paragraph::new(vec![
-            Line::from("TITLE"),
+            Line::from("TITLE").fg(p.accent),
             Line::from(title).style(Style::default().bold()),
-            Line::from("ARTIST"),
+            Line::from("ARTIST").fg(p.accent),
             Line::from(artist).style(Style::default().bold()),
         ])
         .wrap(Wrap { trim: false }),
@@ -158,7 +158,7 @@ pub(super) fn render(app: &App, f: &mut Frame, area: Rect, p: Palette) {
     );
     f.render_widget(
         Paragraph::new(vec![
-            Line::from("ALBUM"),
+            Line::from("ALBUM").fg(p.accent),
             Line::from(album_name).style(Style::default().bold()),
         ])
         .wrap(Wrap { trim: false }),
@@ -206,7 +206,7 @@ pub(super) fn render(app: &App, f: &mut Frame, area: Rect, p: Palette) {
         Gauge::default()
             .ratio(ratio)
             .label("")
-            .gauge_style(Style::default().fg(p.fg).bg(p.bg)),
+            .gauge_style(Style::default().fg(p.accent).bg(p.panel)),
         bar,
     );
     for (i, area) in buttons(a.controls).iter().enumerate() {

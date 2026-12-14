@@ -76,3 +76,17 @@ fn fresh_profiles_default_to_auto_but_existing_files_keep_their_look() {
         assert_eq!(serde_json::to_value(request).unwrap()["args"], style);
     }
 }
+
+#[test]
+fn prism_themes_and_update_preference_round_trip() {
+    for name in ["prism", "aurora", "ember", "glacier", "dusk"] {
+        let c = Config::parse(&format!("theme = '{name}'\ncheck_updates = false")).unwrap();
+        assert_eq!(c.theme, name);
+        assert!(
+            toml::to_string(&c)
+                .unwrap()
+                .contains("check_updates = false")
+        );
+    }
+    assert!(Config::parse("theme = 'typo'").is_err());
+}

@@ -130,23 +130,8 @@ impl App {
             Lyrics if self.config.lyrics => Some(Request::Lyrics(false)),
             Lyrics => self.confirm(Confirmation::Lyrics),
             Theme => {
-                let themes = [
-                    "graphite",
-                    "monochrome",
-                    "tokyo_night",
-                    "nord",
-                    "gruvbox",
-                    "dark",
-                    "light",
-                    "catppuccin_mocha",
-                    "catppuccin_latte",
-                    "custom",
-                ];
-                let i = themes
-                    .iter()
-                    .position(|name| *name == self.config.theme)
-                    .unwrap_or(0);
-                Some(Request::Theme(themes[(i + 1) % themes.len()].into()))
+                self.open_themes();
+                None
             }
             Profile => Some(Request::Profile(
                 match self

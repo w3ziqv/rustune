@@ -58,6 +58,7 @@ pub struct Config {
     pub catalog_country: String,
     pub volume: f64,
     pub theme: String,
+    pub check_updates: bool,
     pub daemon: bool,
     pub notifications: bool,
     pub mouse: bool,
@@ -80,6 +81,7 @@ impl Default for Config {
             catalog_country: default_catalog_country(),
             volume: 0.7,
             theme: "graphite".into(),
+            check_updates: true,
             daemon: false,
             notifications: false,
             mouse: true,
@@ -96,6 +98,24 @@ impl Default for Config {
         }
     }
 }
+pub const THEMES: &[&str] = &[
+    "graphite",
+    "prism",
+    "aurora",
+    "ember",
+    "glacier",
+    "dusk",
+    "monochrome",
+    "tokyo_night",
+    "nord",
+    "gruvbox",
+    "dark",
+    "light",
+    "catppuccin_mocha",
+    "catppuccin_latte",
+    "custom",
+];
+
 impl Config {
     pub fn parse(s: &str) -> Result<Self> {
         let mut value: toml::Table = toml::from_str(s).context("invalid config TOML")?;
@@ -143,20 +163,7 @@ impl Config {
             "max_queue must be 1..10000"
         );
         ensure!(
-            [
-                "graphite",
-                "dark",
-                "light",
-                "catppuccin_mocha",
-                "catppuccin_latte",
-                "gruvbox",
-                "nord",
-                "monochrome",
-                "tokyo_night",
-                "tokio",
-                "custom"
-            ]
-            .contains(&c.theme.as_str()),
+            THEMES.contains(&c.theme.as_str()) || c.theme == "tokio",
             "unknown theme"
         );
         ensure!(

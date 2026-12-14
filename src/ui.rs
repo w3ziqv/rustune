@@ -4,6 +4,7 @@ mod audio_info;
 mod dialog;
 mod equalizer;
 mod settings;
+mod themes;
 use dialog::{Confirmation, Dialog};
 #[cfg(test)]
 mod flow_tests;
@@ -76,41 +77,7 @@ pub fn visible_range(selected: usize, len: usize, height: usize) -> Range<usize>
         .min(len.saturating_sub(height));
     start..(start + height).min(len)
 }
-#[derive(Clone, Copy)]
-struct Palette {
-    bg: Color,
-    fg: Color,
-    muted: Color,
-    accent: Color,
-    panel: Color,
-}
-fn palette(c: &Config) -> Palette {
-    let (bg, fg, muted, accent, panel) = match c.theme.as_str() {
-        "light" | "catppuccin_latte" => (0xeff1f5, 0x4c4f69, 0x6c6f85, 0x8839ef, 0xe6e9ef),
-        "gruvbox" => (0x282828, 0xebdbb2, 0xa89984, 0xfabd2f, 0x32302f),
-        "nord" => (0x2e3440, 0xeceff4, 0x9caabc, 0x88c0d0, 0x3b4252),
-        "monochrome" => (0x000000, 0xffffff, 0xffffff, 0xffffff, 0x000000),
-        "tokyo_night" | "tokio" => (0x1a1b26, 0xc0caf5, 0x9aa5ce, 0x7aa2f7, 0x24283b),
-        "graphite" => (0x161619, 0xe6e3df, 0xaaa6ad, 0xb8a7d9, 0x202024),
-        "dark" => (0x111318, 0xe6e6e6, 0x939ba8, 0x84c7b5, 0x1c2028),
-        _ => (0x1e1e2e, 0xcdd6f4, 0x9399b2, 0xcba6f7, 0x313244),
-    };
-    let rgb = |n: u32| Color::Rgb((n >> 16) as u8, (n >> 8) as u8, n as u8);
-    let custom = |name: &str, n: u32| {
-        c.colors
-            .get(name)
-            .filter(|_| c.theme == "custom")
-            .and_then(|v| u32::from_str_radix(v.trim_start_matches('#'), 16).ok())
-            .map_or(rgb(n), rgb)
-    };
-    Palette {
-        bg: custom("background", bg),
-        fg: custom("foreground", fg),
-        muted: custom("muted", muted),
-        accent: custom("accent", accent),
-        panel: custom("panel", panel),
-    }
-}
+use themes::Palette;
 #[derive(Default, PartialEq)]
 enum Input {
     #[default]
@@ -129,6 +96,7 @@ enum BrowseState {
     Limited,
 }
 pub struct App {
+    theme_picker: Option<usize>,
     eq_selected: usize,
     eq_preset: usize,
     eq_pending: Option<rustune_core::equalizer::EqSettings>,
@@ -253,6 +221,7 @@ impl App {
     pub fn new(config: Config) -> Self {
         let eq_confirmed = config.equalizer.clone();
         Self {
+            theme_picker: None,
             eq_selected: 0,
             eq_preset: 0,
             eq_pending: None,
@@ -325,6 +294,7 @@ impl App {
             .as_ref()
             .map_or(self.config.performance, |s| s.profile);
         if self.screen == Screen::Lyrics
+            || self.theme_picker.is_some()
             || !self.config.artwork
             || profile.limits().artwork_entries == 0
         {
@@ -339,7 +309,7 @@ impl App {
         };
         let protocol = self.graphics.resolve(&self.config, cover_size).ok()?;
         let url = self.displayed_track()?.artwork.as_ref()?.clone();
-        let background = match palette(&self.config).bg {
+        let background = match self.palette().bg {
             Color::Rgb(r, g, b) => [r, g, b],
             _ => [0, 0, 0],
         };
@@ -670,6 +640,10 @@ impl App {
                 "enhanced" => PerformanceMode::Enhanced,
                 _ => anyhow::bail!("use :profile minimal|balanced|enhanced"),
             }),
+            "themes" | "theme" if arg.is_empty() => {
+                self.open_themes();
+                return Ok(None);
+            }
             "theme" => {
                 let mut c = self.config.clone();
                 c.theme = arg.into();
@@ -932,11 +906,12 @@ impl App {
         if !navigation::usable(f.area().as_size()) {
             return;
         }
-        self.render_song_menu(f, palette(&self.config));
-        self.render_album_menu(f, palette(&self.config));
-        self.render_playlist_dialog(f, palette(&self.config));
-        self.render_token_prompt(f, palette(&self.config));
-        self.render_dialog(f, palette(&self.config));
+        self.render_song_menu(f, self.palette());
+        self.render_album_menu(f, self.palette());
+        self.render_playlist_dialog(f, self.palette());
+        self.render_token_prompt(f, self.palette());
+        self.render_dialog(f, self.palette());
+        self.render_themes(f);
     }
 
     fn token_area(area: Rect) -> Rect {
@@ -970,7 +945,7 @@ impl App {
     }
     fn render_base(&self, f: &mut Frame) {
         let area = f.area();
-        let p = palette(&self.config);
+        let p = self.palette();
         f.render_widget(Block::new().style(Style::default().bg(p.bg).fg(p.fg)), area);
         if !navigation::usable(area.as_size()) {
             f.render_widget(
@@ -1010,6 +985,9 @@ impl App {
             ),
             top,
         );
+        if let Some(colors) = p.shine {
+            themes::spectrum(f, Rect::new(top.x, top.y + 1, top.width, 1), colors);
+        }
         if let Some(nav) = nav {
             let body = navigation::nav_block().inner(nav);
             let range = self.nav_range(body);

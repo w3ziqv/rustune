@@ -27,6 +27,9 @@ fn settings_are_actionable_using_arrows_and_enter() {
         press(&mut app, KeyCode::Down);
     }
     assert_eq!(settings::ROWS[app.selected], settings::Setting::Theme);
+    assert!(press(&mut app, KeyCode::Enter).is_none());
+    assert!(app.theme_picker.is_some());
+    press(&mut app, KeyCode::Down);
     assert!(matches!(
         press(&mut app, KeyCode::Enter),
         Some(Request::Theme(_))
@@ -1522,4 +1525,27 @@ fn clicking_playlist_actions_never_confirms_an_account_write() {
             assert!(app.note.contains("read-only"));
         }
     }
+}
+
+#[test]
+fn theme_gallery_previews_cancels_and_applies_one_choice() {
+    let mut app = App::new(Config::default());
+    app.viewport = Size::new(72, 28);
+    let initial = app.palette().bg;
+    app.text = "themes".into();
+    assert!(app.command().unwrap().is_none());
+    press(&mut app, KeyCode::Down);
+    assert_ne!(app.palette().bg, initial);
+    assert_eq!(app.config.theme, "graphite");
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.palette().bg, initial);
+    app.open_themes();
+    assert!(click_label(&mut app, "aurora").1.is_none());
+    assert!(matches!(press(&mut app,KeyCode::Enter),Some(Request::Theme(name)) if name=="aurora"));
+    assert!(app.theme_picker.is_none());
+    app.config
+        .colors
+        .insert("background".into(), "#102035".into());
+    app.config.theme = "custom".into();
+    assert_eq!(app.palette().bg, Color::Rgb(16, 32, 53));
 }

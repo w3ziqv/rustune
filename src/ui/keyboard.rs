@@ -30,6 +30,9 @@ impl App {
 
     // Modal input owns the event even when it produces no command.
     fn modal_key(&mut self, k: KeyEvent) -> Option<KeyResult> {
+        if self.theme_picker.is_some() {
+            return Some((false, self.theme_key(self.menu_key(k))));
+        }
         if let Some(dialog) = &self.dialog {
             let code = if matches!(dialog, Dialog::History { .. }) {
                 match keys::action_for(k, &self.config.keybindings) {

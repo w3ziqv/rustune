@@ -12,6 +12,7 @@ pub(super) struct ClickLayout {
     nav_top: Option<usize>,
     catalog: Option<(Rect, Range<usize>, u64)>,
     blocked: bool,
+    theme_picker: Option<usize>,
     song_selection: Option<usize>,
     album_selection: Option<usize>,
     playlist_selection: Option<usize>,
@@ -72,6 +73,7 @@ impl App {
                 }
             }),
             blocked,
+            theme_picker: self.theme_picker,
         }
     }
 
@@ -82,6 +84,9 @@ impl App {
         let point = Position::new(event.column, event.row);
         let shell = navigation::layout(self.viewport, self.screen);
         let window = Rect::new(0, 0, self.viewport.width, self.viewport.height);
+        if self.theme_picker.is_some() {
+            return (false, self.theme_mouse(window, point, event.kind));
+        }
         if self.dialog.is_some() {
             return (false, self.dialog_mouse(window, point, event.kind));
         }
