@@ -13,6 +13,8 @@ pub(super) struct ClickLayout {
     catalog: Option<(Rect, Range<usize>, u64)>,
     blocked: bool,
     song_selection: Option<usize>,
+    album_selection: Option<usize>,
+    playlist_selection: Option<usize>,
     settings_top: Option<usize>,
     modal: Option<(std::mem::Discriminant<Dialog>, usize, usize, bool)>,
 }
@@ -52,6 +54,8 @@ impl App {
                 .map(|nav| self.nav_range(navigation::nav_block().inner(nav)).start),
             catalog,
             song_selection: self.song_selection(),
+            album_selection: self.album_actions.as_ref().map(|m| m.position()),
+            playlist_selection: self.playlist_dialog.as_ref().and_then(|d| d.selected()),
             settings_top: (self.screen == Screen::Settings).then(|| {
                 self.settings_range(self.settings_areas(shell.main)[1], settings::ROWS.len())
                     .start
@@ -80,6 +84,22 @@ impl App {
         let window = Rect::new(0, 0, self.viewport.width, self.viewport.height);
         if self.dialog.is_some() {
             return (false, self.dialog_mouse(window, point, event.kind));
+        }
+        if event.kind == MouseEventKind::Down(MouseButton::Left) && self.token_input.is_none() {
+            if let Some(dialog) = &mut self.playlist_dialog {
+                return if dialog.click(window, point) {
+                    self.playlist_menu_key(KeyCode::Enter)
+                } else {
+                    (false, None)
+                };
+            }
+            if let Some(menu) = &mut self.album_actions {
+                return if menu.click(window, point) {
+                    self.album_menu_key(KeyCode::Enter)
+                } else {
+                    (false, None)
+                };
+            }
         }
         if event.kind == MouseEventKind::Down(MouseButton::Left)
             && let Some(area) = self.song_menu_area(window)

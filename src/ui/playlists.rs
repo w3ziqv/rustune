@@ -18,13 +18,58 @@ pub(super) enum PlaylistDialog {
         summary: String,
     },
 }
-const ACTIONS: [&str; 5] = [
-    "Play playlist — replaces queue",
-    "Shuffle playlist — replaces queue",
-    "Play playlist next — FIFO",
-    "Append playlist to queue",
-    "Add current queue to this Apple playlist",
+enum PlaylistChoice {
+    Queue(ContextAction),
+    AddToAccount,
+}
+const ACTIONS: &[(&str, PlaylistChoice)] = &[
+    (
+        "Play playlist — replaces queue",
+        PlaylistChoice::Queue(ContextAction::Play {
+            start_song: None,
+            shuffle: false,
+        }),
+    ),
+    (
+        "Shuffle playlist — replaces queue",
+        PlaylistChoice::Queue(ContextAction::Play {
+            start_song: None,
+            shuffle: true,
+        }),
+    ),
+    (
+        "Play playlist next — FIFO",
+        PlaylistChoice::Queue(ContextAction::PlayNext),
+    ),
+    (
+        "Append playlist to queue",
+        PlaylistChoice::Queue(ContextAction::Append),
+    ),
+    (
+        "Add current queue to this Apple playlist",
+        PlaylistChoice::AddToAccount,
+    ),
 ];
+impl PlaylistDialog {
+    pub(super) fn selected(&self) -> Option<usize> {
+        match self {
+            Self::Actions { selected, .. } => Some(*selected),
+            _ => None,
+        }
+    }
+    pub(super) fn click(&mut self, window: Rect, point: ratatui::layout::Position) -> bool {
+        // A click can open a review dialog, never confirm an account write.
+        let Self::Actions { selected, .. } = self else {
+            return false;
+        };
+        let inner = App::playlist_dialog_inner(App::playlist_dialog_area(window));
+        let Some(index) = scroll::menu_hit(inner, *selected, ACTIONS.len(), point) else {
+            return false;
+        };
+        *selected = index;
+        true
+    }
+}
 pub(super) const TRACK_WINDOW: usize = 25;
 const PREFETCH_MARGIN: usize = 5;
 
@@ -157,7 +202,7 @@ impl App {
             } => match key {
                 KeyCode::Esc | KeyCode::Left => None,
                 KeyCode::Down | KeyCode::Char('j') => {
-                    selected = (selected + 1).min(4);
+                    selected = (selected + 1).min(ACTIONS.len() - 1);
                     Some(PlaylistDialog::Actions { playlist, selected })
                 }
                 KeyCode::Up | KeyCode::Char('k') => {
@@ -165,33 +210,21 @@ impl App {
                     Some(PlaylistDialog::Actions { playlist, selected })
                 }
                 KeyCode::Enter | KeyCode::Right => {
-                    if selected == 4 {
-                        if playlist.can_edit {
-                            self.playlist_confirm(
-                                PlaylistWriteSource::Queue {
-                                    revision: self.revision(),
-                                },
-                                WriteAction::Add { playlist },
-                            );
-                        } else {
-                            self.note =
-                                "This playlist is read-only; choose an editable destination".into();
-                        }
-                        return (false, None);
+                    if let PlaylistChoice::Queue(action) = &ACTIONS[selected].1 {
+                        return (false, Some(self.playlist_request(playlist, action.clone())));
                     }
-                    let action = match selected {
-                        0 => ContextAction::Play {
-                            start_song: None,
-                            shuffle: false,
-                        },
-                        1 => ContextAction::Play {
-                            start_song: None,
-                            shuffle: true,
-                        },
-                        2 => ContextAction::PlayNext,
-                        _ => ContextAction::Append,
-                    };
-                    return (false, Some(self.playlist_request(playlist, action)));
+                    if playlist.can_edit {
+                        self.playlist_confirm(
+                            PlaylistWriteSource::Queue {
+                                revision: self.revision(),
+                            },
+                            WriteAction::Add { playlist },
+                        );
+                    } else {
+                        self.note =
+                            "This playlist is read-only; choose an editable destination".into();
+                    }
+                    return (false, None);
                 }
                 _ => Some(PlaylistDialog::Actions { playlist, selected }),
             },
@@ -308,12 +341,13 @@ impl App {
             let range = visible_range(*selected, ACTIONS.len(), actions.height as usize);
             let rows = range.map(|i| {
                 let marker = if i == *selected { "›" } else { " " };
-                let suffix = if i == 4 && !playlist.can_edit {
-                    " (read-only)"
-                } else {
-                    ""
-                };
-                ListItem::new(format!("{marker} {}{suffix}", ACTIONS[i]))
+                let suffix =
+                    if matches!(ACTIONS[i].1, PlaylistChoice::AddToAccount) && !playlist.can_edit {
+                        " (read-only)"
+                    } else {
+                        ""
+                    };
+                ListItem::new(format!("{marker} {}{suffix}", ACTIONS[i].0))
             });
             f.render_widget(List::new(rows), actions);
             scroll::indicator(f, actions, *selected, ACTIONS.len() - 1, p);

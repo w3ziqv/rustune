@@ -91,13 +91,12 @@ impl SongActions {
         }
     }
     pub(super) fn click(&mut self, area: Rect, point: ratatui::layout::Position) -> bool {
-        let actions = scroll::menu_rows(Self::block().inner(area))[1];
-        if !actions.contains(point) || point.x + 1 >= actions.right() {
-            return false;
-        }
-        let Some(index) = visible_range(self.selected, self.actions().len(), actions.height.into())
-            .nth((point.y - actions.y).into())
-        else {
+        let Some(index) = scroll::menu_hit(
+            Self::block().inner(area),
+            self.selected,
+            self.actions().len(),
+            point,
+        ) else {
             return false;
         };
         self.selected = index;

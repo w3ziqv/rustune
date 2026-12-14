@@ -68,6 +68,19 @@ pub(super) fn menu_rows(inner: Rect) -> [Rect; 3] {
     .areas(inner)
 }
 
+pub(super) fn menu_hit(
+    inner: Rect,
+    selected: usize,
+    count: usize,
+    point: ratatui::layout::Position,
+) -> Option<usize> {
+    let area = menu_rows(inner)[1];
+    if !area.contains(point) || point.x.saturating_add(1) >= area.right() {
+        return None;
+    }
+    visible_range(selected, count, area.height.into()).nth((point.y - area.y).into())
+}
+
 pub(super) fn indicator(f: &mut Frame, area: Rect, position: usize, maximum: usize, p: Palette) {
     if area.width < 2 || area.height < 2 || maximum == 0 {
         return;

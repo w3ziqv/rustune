@@ -8,12 +8,38 @@ pub(super) struct AlbumActions {
     pub album: AlbumRef,
     selected: usize,
 }
-const ACTIONS: [&str; 4] = [
-    "Play album — replaces current queue",
-    "Shuffle album — replaces current queue",
-    "Play album next — FIFO block",
-    "Append whole album to end",
+const ACTIONS: &[(&str, AlbumAction)] = &[
+    (
+        "Play album — replaces current queue",
+        AlbumAction::Play {
+            start_song: None,
+            shuffle: false,
+        },
+    ),
+    (
+        "Shuffle album — replaces current queue",
+        AlbumAction::Play {
+            start_song: None,
+            shuffle: true,
+        },
+    ),
+    ("Play album next — FIFO block", AlbumAction::PlayNext),
+    ("Append whole album to end", AlbumAction::Append),
 ];
+impl AlbumActions {
+    pub(super) fn position(&self) -> usize {
+        self.selected
+    }
+
+    pub(super) fn click(&mut self, window: Rect, point: ratatui::layout::Position) -> bool {
+        let inner = Block::bordered().inner(App::album_menu_area(window));
+        let Some(index) = scroll::menu_hit(inner, self.selected, ACTIONS.len(), point) else {
+            return false;
+        };
+        self.selected = index;
+        true
+    }
+}
 impl App {
     pub(super) fn revision(&self) -> u64 {
         self.status.as_ref().map_or(0, |s| s.queue_revision)
@@ -59,22 +85,13 @@ impl App {
         };
         match key {
             KeyCode::Esc | KeyCode::Left => self.album_actions = None,
-            KeyCode::Down | KeyCode::Char('j') => menu.selected = (menu.selected + 1).min(3),
+            KeyCode::Down | KeyCode::Char('j') => {
+                menu.selected = (menu.selected + 1).min(ACTIONS.len() - 1)
+            }
             KeyCode::Up | KeyCode::Char('k') => menu.selected = menu.selected.saturating_sub(1),
             KeyCode::Enter | KeyCode::Right => {
                 let menu = self.album_actions.take().expect("menu exists");
-                let action = match menu.selected {
-                    0 => AlbumAction::Play {
-                        start_song: None,
-                        shuffle: false,
-                    },
-                    1 => AlbumAction::Play {
-                        start_song: None,
-                        shuffle: true,
-                    },
-                    2 => AlbumAction::PlayNext,
-                    _ => AlbumAction::Append,
-                };
+                let action = ACTIONS[menu.selected].1.clone();
                 return (false, Some(self.album_request(menu.album, action)));
             }
             _ => {}
@@ -104,12 +121,12 @@ impl App {
         f.render_widget(block, area);
         let [title, actions, hint] = scroll::menu_rows(inner);
         f.render_widget(Paragraph::new(menu.album.title.as_str()), title);
-        let rows = visible_range(menu.selected, 4, actions.height as usize)
+        let rows = visible_range(menu.selected, ACTIONS.len(), actions.height as usize)
             .map(|i| {
                 ListItem::new(format!(
                     "{} {}",
                     if menu.selected == i { "›" } else { " " },
-                    ACTIONS[i]
+                    ACTIONS[i].0
                 ))
                 .style(if menu.selected == i {
                     Style::default().bold().underlined()

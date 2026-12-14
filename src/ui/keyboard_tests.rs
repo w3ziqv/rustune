@@ -1408,3 +1408,118 @@ fn playlist_status_survives_audio_errors_and_clears_on_local_rotation() {
     assert!(press(&mut app, KeyCode::Enter).is_none());
     assert!(app.dialog.is_none());
 }
+
+#[test]
+fn typing_token_cannot_trigger_transport_or_navigation() {
+    let mut app = App::new(Config::default());
+    app.token_input = Some(TokenInput::default());
+    let original = app.screen;
+    for c in "q nps/=1234567L:?!".chars() {
+        let (quit, command) = app
+            .key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE))
+            .unwrap();
+        assert!(!quit && command.is_none());
+        assert_eq!(app.screen, original);
+        assert!(app.token_input.is_some() && app.auth_job.is_none());
+    }
+    press(&mut app, KeyCode::Esc);
+    assert!(app.token_input.is_none());
+}
+
+#[test]
+fn collection_mouse_and_keyboard_dispatch_the_displayed_action() {
+    use crate::{
+        catalog::{album::AlbumRef, playlist::PlaylistRef},
+        ipc::ContextAction,
+    };
+    for (row, (album, playlist)) in [
+        ("Play album —", "Play playlist —"),
+        ("Shuffle album", "Shuffle playlist"),
+        ("Play album next", "Play playlist next"),
+        ("Append whole album", "Append playlist to queue"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for is_playlist in [true, false] {
+            for mouse in [false, true] {
+                let mut app = App::new(Config::default());
+                app.viewport = Size::new(120, 35);
+                if is_playlist {
+                    app.playlist_dialog = Some(playlists::PlaylistDialog::Actions {
+                        playlist: PlaylistRef {
+                            id: "p.test".into(),
+                            storefront: "pl".into(),
+                            title: "Fixture".into(),
+                            can_edit: true,
+                        },
+                        selected: 0,
+                    });
+                } else {
+                    app.album_view = Some(AlbumRef {
+                        id: "42".into(),
+                        provider: "music".into(),
+                        storefront: "pl".into(),
+                        title: "Fixture".into(),
+                    });
+                    app.open_album_actions();
+                }
+                let command = if mouse {
+                    click_label(&mut app, if is_playlist { playlist } else { album }).1
+                } else {
+                    for _ in 0..row {
+                        press(&mut app, KeyCode::Down);
+                    }
+                    press(&mut app, KeyCode::Enter)
+                };
+                let action = match command {
+                    Some(Request::Playlist { action, .. }) if is_playlist => action,
+                    Some(Request::Album { action, .. }) if !is_playlist => action,
+                    _ => panic!(
+                        "missing collection action {row}, playlist={is_playlist}, mouse={mouse}"
+                    ),
+                };
+                assert!(matches!(
+                    (row, action),
+                    (0, ContextAction::Play { shuffle: false, .. })
+                        | (1, ContextAction::Play { shuffle: true, .. })
+                        | (2, ContextAction::PlayNext)
+                        | (3, ContextAction::Append)
+                ));
+            }
+        }
+    }
+}
+
+#[test]
+fn clicking_playlist_actions_never_confirms_an_account_write() {
+    use playlists::PlaylistDialog;
+    for can_edit in [true, false] {
+        let mut app = App::new(Config::default());
+        app.viewport = Size::new(120, 35);
+        app.playlist_dialog = Some(PlaylistDialog::Actions {
+            playlist: crate::catalog::playlist::PlaylistRef {
+                id: "p.test".into(),
+                storefront: "pl".into(),
+                title: "Fixture".into(),
+                can_edit,
+            },
+            selected: 0,
+        });
+        assert!(click_label(&mut app, "Add current queue").1.is_none());
+        if can_edit {
+            assert!(click_label(&mut app, "Enter SEND").1.is_none());
+            assert!(matches!(
+                app.playlist_dialog,
+                Some(PlaylistDialog::Confirm { .. })
+            ));
+            assert!(matches!(
+                press(&mut app, KeyCode::Enter),
+                Some(Request::PlaylistWrite { .. })
+            ));
+        } else {
+            assert!(app.playlist_dialog.is_none());
+            assert!(app.note.contains("read-only"));
+        }
+    }
+}
