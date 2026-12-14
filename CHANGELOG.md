@@ -14,7 +14,6 @@
   Managed home and Arch installations can verify and install a matching
   download. Arch asks for pacman approval. Automatic startup checks can be
   disabled with `check_updates = false`.
-
 - Preview a playlist change with `rustune playlist save 'Mix' --dry-run`.
   Check the last result with `:playlist-status` or `rustune playlist status`.
   If a response was lost, check Apple Music before starting another write.
@@ -30,8 +29,8 @@
 - Update the audio build to FFmpeg 9.0.3. Check dependency advisories weekly
   and test offline upgrades against the exact release archive.
 
-Subscribed playback has not been reverified on this candidate. The last
-documented complete-song test used v0.6.1.
+The maintainer tested v0.9.0 on Arch Linux. The last documented end-to-end
+playback test with a subscribed account used v0.6.1.
 
 ## v0.8.0
 

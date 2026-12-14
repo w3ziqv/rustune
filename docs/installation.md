@@ -1,16 +1,17 @@
 # Installation
 
-The v0.9.0 remote installer and the Arch recipe need the corresponding GitHub Release. Before publication use a local package or build from source.
+[Rustune v0.9.0](https://github.com/w3ziqv/rustune/releases/tag/v0.9.0) includes a Linux archive and a separate package for Arch Linux.
 
 ## Arch Linux x86_64
 
 Use **rustune-applemusic-bin** for this Apple Music client. The similarly named
 `rustune-bin` on AUR is a different application. Stop any running Rustune service
-before switching versions. If you have the local package, check its checksum
-against a trusted copy, then run in its download directory
+before switching versions. Download the [Arch package](https://github.com/w3ziqv/rustune/releases/download/v0.9.0/rustune-applemusic-bin-0.9.0-3-x86_64.pkg.tar.zst).
+Check its SHA-256 digest and install it from the download directory.
 
 ```sh
-sudo pacman -U ./rustune-applemusic-bin-0.9.0-3-x86_64.pkg.tar.zst
+echo '4d9796cd2048f29872874f83e61eee13efbfc8729b5d9a140162ea32b966a556  rustune-applemusic-bin-0.9.0-3-x86_64.pkg.tar.zst' | sha256sum -c - &&
+  sudo pacman -U ./rustune-applemusic-bin-0.9.0-3-x86_64.pkg.tar.zst
 /usr/bin/rustune --version
 /usr/bin/rustune doctor
 /usr/bin/rustune

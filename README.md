@@ -10,7 +10,7 @@ A native terminal player built with Rust and Ratatui.
 
 [Watch the 1080p demo](docs/screenshots/rustune-readme.mp4) · Sample queue from the public catalog · Playback stopped
 
-**v0.9.0 prerelease candidate** · [Published builds](https://github.com/w3ziqv/rustune/releases) · [Static screenshots](#screenshots) · [MIT license](LICENSE)
+**[v0.9.0 prerelease](https://github.com/w3ziqv/rustune/releases/tag/v0.9.0)** · [Published builds](https://github.com/w3ziqv/rustune/releases) · [Static screenshots](#screenshots) · [MIT license](LICENSE)
 
 </div>
 
@@ -20,7 +20,7 @@ A native terminal player built with Rust and Ratatui.
 
 ## Installation
 
-The v0.9.0 download commands work once the [release assets](https://github.com/w3ziqv/rustune/releases) are public. Until then, use a verified local package, [build from source](docs/installation.md#build-from-source) or follow the [v0.8.0 instructions](https://github.com/w3ziqv/rustune/tree/v0.8.0#installation).
+Download the [v0.9.0 release](https://github.com/w3ziqv/rustune/releases/tag/v0.9.0) or [build from source](docs/installation.md#build-from-source).
 
 **Arch Linux x86_64** users can [install the binary package with pacman](docs/installation.md#arch-linux-x86_64).
 Launch it with `/usr/bin/rustune` if an older home installation still comes first on your PATH. The package is called `rustune-applemusic-bin`. The AUR package `rustune-bin` is a different player.
