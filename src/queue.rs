@@ -304,6 +304,14 @@ impl Queue {
         let mut result = Vec::new();
         let mut current = self.current;
         let mut forward = self.forward.clone();
+        // A long forward stack would otherwise scan all tracks for each hop.
+        let indices = (forward.len() > 16).then(|| {
+            self.tracks
+                .iter()
+                .enumerate()
+                .map(|(i, e)| (e.entry_id, i))
+                .collect::<std::collections::HashMap<_, _>>()
+        });
         let mut priority = self
             .priority
             .iter()
@@ -328,7 +336,10 @@ impl Queue {
             {
                 adjacent
             } else if let Some(id) = forward.last() {
-                self.index(*id)
+                match &indices {
+                    Some(map) => map.get(id).copied(),
+                    None => self.index(*id),
+                }
             } else {
                 adjacent
             };
@@ -348,6 +359,35 @@ impl Queue {
         }
         result
     }
+    /// Without forward history, even shuffled tracks are already stored in
+    /// traversal order. Only compute ranks for the requested page.
+    pub(crate) fn page_ranks(
+        &self,
+        range: std::ops::Range<usize>,
+    ) -> impl Iterator<Item = Option<usize>> + '_ {
+        let ranks = (!self.forward.is_empty()).then(|| {
+            let wanted = self.tracks[range.clone()]
+                .iter()
+                .map(|e| e.entry_id)
+                .collect();
+            self.upcoming_ranks_for(&wanted)
+        });
+        range.map(move |index| {
+            if let Some(map) = &ranks {
+                return map.get(&self.tracks[index].entry_id).copied();
+            }
+            if self.stop_after_current || self.current == Some(index) {
+                return None;
+            }
+            match self.current {
+                None => Some(index + 1),
+                Some(i) if index > i => Some(index - i),
+                Some(i) if self.repeat == Repeat::All => Some(self.tracks.len() - i + index),
+                _ => None,
+            }
+        })
+    }
+
     /// Upcoming traversal restricted to `wanted` entries: their 1-based ranks.
     /// Bounded independently of the queue length for paged responses.
     pub fn upcoming_ranks_for(
