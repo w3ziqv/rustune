@@ -571,24 +571,6 @@ impl App {
         }
         (false, None)
     }
-    pub(super) fn player_action(&mut self, index: usize) -> (bool, Option<Request>) {
-        let volume = self
-            .status
-            .as_ref()
-            .map_or(self.config.volume, |s| s.playback.volume);
-        (
-            index == 6,
-            match index {
-                0 => Some(Request::Toggle),
-                1 => Some(Request::Next),
-                2 => Some(Request::Previous),
-                3 => Some(Request::Volume((volume + 0.05).min(1.0))),
-                4 => Some(Request::Volume((volume - 0.05).max(0.0))),
-                5 => Some(Request::Mute),
-                _ => None,
-            },
-        )
-    }
     pub(super) fn render_song_menu(&self, f: &mut Frame, p: Palette) {
         let Some(menu) = self.song_actions.as_ref() else {
             return;

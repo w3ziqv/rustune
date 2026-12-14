@@ -1,6 +1,6 @@
 //! The selected player composition: cover left, metadata/lyrics right, controls below.
 use super::{App, Direction, Focus, Palette, Screen, navigation, scroll, time, visible_range};
-use crate::{keys, lyrics::LyricsState};
+use crate::lyrics::LyricsState;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Layout, Position, Rect, Size},
@@ -9,14 +9,14 @@ use ratatui::{
     widgets::{Block, Gauge, Paragraph, Wrap},
 };
 
-pub(super) const ACTIONS: [&str; 7] = [
-    "toggle",
-    "next",
-    "previous",
-    "volume_up",
-    "volume_down",
-    "mute",
-    "quit",
+pub(super) const ACTIONS: &[(&str, &str)] = &[
+    ("toggle", "Play"),
+    ("next", "Next"),
+    ("previous", "Prev"),
+    ("volume_up", "Vol+"),
+    ("volume_down", "Vol−"),
+    ("mute", "Mute"),
+    ("quit", "Quit"),
 ];
 pub(super) struct Areas {
     pub cover: Option<Rect>,
@@ -69,7 +69,7 @@ pub(super) fn areas(area: Rect, artwork: bool) -> Areas {
     }
 }
 pub(super) fn buttons(area: Rect) -> Vec<Rect> {
-    Layout::horizontal([Constraint::Fill(1); 7])
+    Layout::horizontal([Constraint::Fill(1); ACTIONS.len()])
         .split(area)
         .to_vec()
 }
@@ -210,29 +210,13 @@ pub(super) fn render(app: &App, f: &mut Frame, area: Rect, p: Palette) {
         bar,
     );
     for (i, area) in buttons(a.controls).iter().enumerate() {
-        let key = keys::DEFAULTS
-            .iter()
-            .find(|(action, _)| *action == ACTIONS[i])
-            .map_or("", |(_, key)| *key);
-        let key = app
-            .config
-            .keybindings
-            .get(ACTIONS[i])
-            .map_or(key, String::as_str);
-        let title = match i {
-            0 => {
-                if app.status.as_ref().is_some_and(|s| s.playback.playing) {
-                    "Pause"
-                } else {
-                    "Play"
-                }
-            }
-            1 => "Next",
-            2 => "Prev",
-            3 => "Vol+",
-            4 => "Vol−",
-            5 => "Mute",
-            _ => "Quit",
+        let (action, label) = ACTIONS[i];
+        let key = app.binding(action);
+        let title = if action == "toggle" && app.status.as_ref().is_some_and(|s| s.playback.playing)
+        {
+            "Pause"
+        } else {
+            label
         };
         let focused = app.focus == Focus::Player(i);
         let block = Block::bordered()
