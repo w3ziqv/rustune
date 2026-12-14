@@ -3,14 +3,14 @@ set -euo pipefail
 # Private, reproducible audio-only FFmpeg. Does not replace system libraries.
 rustune_repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 rustune_build_root=${RUSTUNE_BUILD_CACHE:-${XDG_CACHE_HOME:-"$HOME/.cache"}/rustune-build}
-rustune_version=9.0.2
+rustune_version=9.0.3
 rustune_prefix="$rustune_build_root/ffmpeg-$rustune_version/install"
 mkdir -p -- "$rustune_build_root"
 python3 - "$rustune_build_root" "$rustune_version" <<'PY'
 from pathlib import Path
 import hashlib,sys,tarfile,urllib.request
 root=Path(sys.argv[1]);version=sys.argv[2];archive=root/f'ffmpeg-{version}.tar.xz'
-expected='8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e'
+expected='ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da'
 if not archive.exists():
     with urllib.request.urlopen(f'https://ffmpeg.org/releases/ffmpeg-{version}.tar.xz',timeout=30) as response,archive.open('wb') as output:
         total=0

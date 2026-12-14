@@ -37,7 +37,7 @@ at PSS111.89 MiB and summed RSS136.05 MiB; the EQ-off paired comparison above is
 the optimization measurement. This does not establish hour-long memory stability.
 
 The UI/service no longer link FFmpeg/ALSA/CDM. The audio helper uses checksum-pinned
-FFmpeg9.0.2 with only AAC/MOV, conversion and HTTPS support. Standard workspace
+FFmpeg9.0.3 with only AAC/MOV, conversion and HTTPS support. Standard workspace
 builds still support system FFmpeg; run `scripts/build-slim-audio.sh` last for
 the measured slim variant. Private build artifacts are outside the repository.
 

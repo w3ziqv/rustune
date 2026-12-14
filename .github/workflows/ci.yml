@@ -40,7 +40,7 @@ jobs:
       - name: Build pinned minimal FFmpeg and native executables
         run: scripts/build-slim-audio.sh
       - name: Use the private FFmpeg build for checks
-        run: echo "PKG_CONFIG_PATH=$HOME/.cache/rustune-build/ffmpeg-9.0.2/install/lib/pkgconfig" >> "$GITHUB_ENV"
+        run: echo "PKG_CONFIG_PATH=$HOME/.cache/rustune-build/ffmpeg-9.0.3/install/lib/pkgconfig" >> "$GITHUB_ENV"
       - run: cargo fmt --all -- --check
         if: matrix.toolchain == 'stable'
       - run: cargo clippy --locked --all-targets --features rustune-audio/slim-ffmpeg -- -D warnings
@@ -53,5 +53,5 @@ jobs:
           python3 -B scripts/test-release.py
           dist="$RUNNER_TEMP/rustune-dist"
           scripts/package-release.sh target/release "$dist"
-          cp "$HOME/.cache/rustune-build/ffmpeg-9.0.2.tar.xz" "$dist/"
+          cp "$HOME/.cache/rustune-build/ffmpeg-9.0.3.tar.xz" "$dist/"
           python3 -B scripts/verify-release.py --candidate "$dist" > "$RUNNER_TEMP/rustune-components.json"

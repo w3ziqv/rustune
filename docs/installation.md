@@ -126,7 +126,7 @@ install in `~/.local/bin`. Run `"$rustune_source_bin/rustune" init`,
 needed. Close the running TUI and daemon before switching between builds.
 Both builds use the same XDG Rustune state by default.
 
-The script downloads and verifies checksum-pinned FFmpeg9.0.2, builds a private
+The script downloads and verifies checksum-pinned FFmpeg9.0.3, builds a private
 AAC/MOV/HTTPS subset and both Rust executables. It requires network access for
 public source/dependencies. Artifacts live under `~/.cache/rustune-build` or
 `RUSTUNE_BUILD_CACHE`; system FFmpeg is unchanged. To use installed FFmpeg9
@@ -190,8 +190,8 @@ origin of the build or identify every dynamically linked library.
 Only upload the same three files after a successful `installer_pin` check.
 Run the same check on the downloaded release assets before announcing them.
 
-The release's audio helper uses FFmpeg 9.0.2 under the LGPL (2.1 or later).
-Publish the exact `ffmpeg-9.0.2.tar.xz` downloaded by the build script alongside
+The release's audio helper uses FFmpeg 9.0.3 under the LGPL (2.1 or later).
+Publish the exact `ffmpeg-9.0.3.tar.xz` downloaded by the build script alongside
 the binaries and checksum. The source archive includes the license. The tagged
 Rustune source and `scripts/build-slim-audio.sh` contain the application source
 and configure options needed to rebuild and relink with a compatible FFmpeg
