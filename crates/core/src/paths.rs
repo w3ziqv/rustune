@@ -2,7 +2,7 @@ use anyhow::{Context, Result, ensure};
 use std::{
     fs,
     io::Write,
-    os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
 };
 #[derive(Clone, Debug)]
@@ -48,8 +48,8 @@ pub fn private_dir(p: &Path) -> Result<()> {
         .create(p)?;
     let metadata = fs::symlink_metadata(p)?;
     ensure!(
-        !metadata.file_type().is_symlink(),
-        "private directory cannot be a symlink"
+        metadata.is_dir() && metadata.uid() == nix::unistd::Uid::effective().as_raw(),
+        "private directory must be owned by this user and cannot be a symlink"
     );
     if metadata.permissions().mode() & 0o7777 != 0o700 {
         fs::set_permissions(p, fs::Permissions::from_mode(0o700))?;

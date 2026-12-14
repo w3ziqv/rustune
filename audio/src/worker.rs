@@ -88,7 +88,10 @@ async fn run_inner(paths: &Paths) -> Result<()> {
         }
         let _ = tx.send(Control::Stop);
     });
-    let cdm = cdm_host::CdmHost::open(paths.cache.join("drm/libwidevinecdm.so"))
+    use std::os::fd::AsRawFd;
+    let module = rustune_core::cdm::checked_file(&paths.cache)
+        .map_err(|state| anyhow!("CDM file: {}", state.description()))?;
+    let cdm = cdm_host::CdmHost::open(format!("/proc/self/fd/{}", module.as_raw_fd()))
         .map_err(|_| anyhow!("Native CDM is unavailable or incompatible"))?;
     let session = super::apple::Session::new(paths).await?;
     let manifest = session.prepare(&id, &cdm).await?;

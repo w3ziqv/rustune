@@ -18,7 +18,7 @@ pub fn audio_executable(binary: &Path) -> Result<PathBuf> {
 }
 pub fn available(paths: &Paths) -> bool {
     crate::auth::has_user_token(paths)
-        && paths.cache.join("drm/libwidevinecdm.so").is_file()
+        && rustune_core::cdm::checked_file(&paths.cache).is_ok()
         && std::env::current_exe()
             .ok()
             .is_some_and(|p| audio_executable(&p).is_ok())

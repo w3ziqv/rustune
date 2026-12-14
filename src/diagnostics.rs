@@ -6,7 +6,10 @@ use crate::{
     ipc::{self, Request},
     service::{Reply, Status},
 };
-use rustune_core::protocol::PROTOCOL_VERSION;
+use rustune_core::{
+    cdm::{self, CdmState},
+    protocol::PROTOCOL_VERSION,
+};
 use serde::Serialize;
 use std::{io::ErrorKind, time::Duration};
 use tokio::{net::UnixStream, time::timeout};
@@ -44,7 +47,11 @@ enum Service {
 #[derive(Serialize)]
 pub struct Report {
     token: TokenStorage,
+    rustune_version: &'static str,
     cdm_present: bool,
+    cdm_state: CdmState,
+    account_acceptance: &'static str,
+    playback: &'static str,
     audio_helper: AudioHelper,
     audio_helper_scope: &'static str,
     expected_helper_version: u32,
@@ -74,14 +81,7 @@ impl Report {
                     TokenStorage::SavedLocally => "saved locally · account acceptance unverified",
                 }
             ),
-            format!(
-                "CDM file: {}",
-                if self.cdm_present {
-                    "present"
-                } else {
-                    "missing"
-                },
-            ),
+            format!("CDM file: {}", self.cdm_state.description()),
             format!("Audio helper: {helper} · sibling of this rustune"),
             match self.service {
                 Service::NotRunning => "Service: not running".into(),
@@ -129,7 +129,13 @@ pub async fn inspect(paths: &Paths) -> Report {
             _ => TokenStorage::InvalidFile,
         }
     };
-    let cdm_present = paths.cache.join("drm/libwidevinecdm.so").is_file();
+    let cdm_state = cdm::checked_file(&paths.cache).map_or_else(|e| e, |_| CdmState::ReadyToTry);
+    // Compatibility field for v0.8 consumers. Readiness is reported separately.
+    let cdm_present = paths
+        .cache
+        .join("drm/libwidevinecdm.so")
+        .symlink_metadata()
+        .is_ok_and(|m| m.is_file());
     let (audio_helper, (service, status), session_dbus) =
         tokio::join!(audio_helper(), service(paths), session_dbus());
     let mut next_steps = Vec::new();
@@ -140,8 +146,8 @@ pub async fn inspect(paths: &Paths) -> Report {
         ),
         TokenStorage::SavedLocally => {}
     }
-    if !cdm_present {
-        next_steps.push("Install a compatible CDM in the Rustune cache at drm/libwidevinecdm.so.");
+    if cdm_state != CdmState::ReadyToTry {
+        next_steps.push("Check ${XDG_CACHE_HOME:-$HOME/.cache}/rustune/drm/libwidevinecdm.so (directories 0700, file 0600).");
     }
     match audio_helper {
         AudioHelper::Missing => next_steps.push("Install executable rustune-audio beside rustune."),
@@ -164,7 +170,11 @@ pub async fn inspect(paths: &Paths) -> Report {
     }
     Report {
         token,
+        rustune_version: env!("CARGO_PKG_VERSION"),
         cdm_present,
+        cdm_state,
+        account_acceptance: "unverified",
+        playback: "unverified",
         audio_helper,
         audio_helper_scope: "frontend_sibling",
         expected_helper_version: PROTOCOL_VERSION,

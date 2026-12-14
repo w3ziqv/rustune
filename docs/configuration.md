@@ -132,7 +132,7 @@ Native playback requires the sibling `rustune-audio` helper, private token and
 compatible CDM. Run `rustune doctor` for local checks and repair steps, or
 `rustune doctor --json` for the same report as JSON. Settings → Audio information
 shows the checks in the TUI. Use ↑/↓ to scroll and R to refresh. The checks
-inspect token and CDM file presence, negotiate with the helper beside the
+check local token storage and CDM permissions, negotiate with the helper beside the
 frontend and probe the local service and session D-Bus. A running service reports
 the helper protocol it expects. If that version differs or is unreported,
 restart the service with a matching pair of binaries. The checks run without
@@ -189,3 +189,25 @@ selects, ←/→ edits by 0.5 dB or cycles presets, Enter toggles/resets a row,
 `b` bypasses and `r` restores Flat. Edits persist. Automatic headroom can lower
 overall level for boosted bands; the UI reports the applied value. Bypass
 preserves configured gains and source quality fields never change with EQ.
+
+### Local CDM checks
+
+Set `cache="${XDG_CACHE_HOME:-$HOME/.cache}/rustune"` in your shell. Inspect
+`ls -ld "$cache" "$cache/drm" "$cache/drm/libwidevinecdm.so"` locally.
+All three entries must belong to your user. Rustune rejects symbolic links
+at these three locations. If you previously used links, back up your files,
+move the links aside and recreate the directories before copying a trusted,
+compatible module. Never run chmod through a link or change permissions
+recursively. For real directories and a regular file you own, run
+
+```sh
+chmod 700 "$cache" "$cache/drm"
+chmod 600 "$cache/drm/libwidevinecdm.so"
+rustune doctor
+```
+
+The audio helper uses Linux `/proc/self/fd` to load the checked file.
+In `doctor --json`, `cdm_present` only indicates file presence. A
+`cdm_state` of `ready_to_try` confirms local checks. Compatibility, account
+acceptance and playback still need a playback attempt. Review the report
+before sharing it. Missing session D-Bus affects desktop integration only.

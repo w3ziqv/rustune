@@ -269,3 +269,51 @@ async fn doctor_flags_old_daemon_even_when_the_clients_sibling_helper_matches() 
         assert!(text.contains("Restart the Rustune service"));
     }
 }
+
+#[test]
+fn doctor_classifies_cdm_without_loading_or_changing_it() {
+    let install = Installation::new();
+    let cache = install.state.path().join("cache/rustune");
+    let dir = cache.join("drm");
+    let path = dir.join("libwidevinecdm.so");
+    assert_eq!(install.json()["cdm_state"], "missing");
+    fs::create_dir_all(&dir).unwrap();
+    for p in [&cache, &dir] {
+        fs::set_permissions(p, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    fs::write(&path, b"local fixture").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(install.json()["cdm_state"], "unsafe_permissions");
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o644
+    );
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    let report = install.json();
+    assert_eq!(report["cdm_state"], "ready_to_try");
+    assert_eq!(report["account_acceptance"], "unverified");
+    assert_eq!(report["playback"], "unverified");
+    assert!(!report.to_string().contains(&cache.display().to_string()));
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(install.json()["cdm_state"], "unsafe_permissions");
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+    use std::os::fd::AsRawFd;
+    let pinned = rustune_core::cdm::checked_file(&cache).unwrap();
+    fs::rename(&path, dir.join("other")).unwrap();
+    fs::write(&path, b"").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(install.json()["cdm_state"], "empty");
+    assert_eq!(
+        fs::read(format!("/proc/self/fd/{}", pinned.as_raw_fd())).unwrap(),
+        b"local fixture"
+    );
+    fs::remove_file(&path).unwrap();
+    std::os::unix::fs::symlink("other", &path).unwrap();
+    assert_eq!(install.json()["cdm_state"], "invalid_type");
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    assert_eq!(install.json()["cdm_state"], "invalid_type");
+    fs::rename(&dir, cache.join("linked")).unwrap();
+    std::os::unix::fs::symlink("linked", &dir).unwrap();
+    assert_eq!(install.json()["cdm_state"], "invalid_type");
+}

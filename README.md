@@ -42,7 +42,7 @@ The demo shows live playback in Xfce Terminal using the v0.7.1 interface. The au
 
 ## Playback
 
-1. Place your compatible, signed `libwidevinecdm.so` in `~/.cache/rustune/drm/` (directory mode `0700`, file mode `0600`). The proprietary CDM is distributed separately.
+1. Place your compatible, signed `libwidevinecdm.so` in `${XDG_CACHE_HOME:-$HOME/.cache}/rustune/drm/`. Use real directories owned by your user (`0700` for both `rustune` and `drm`) and a regular file (`0600`). See [migration instructions](docs/configuration.md#local-cdm-checks). The proprietary CDM is distributed separately.
 2. Run `~/.local/bin/rustune login` and enter your Music User Token at the masked prompt. You can also press <kbd>L</kbd> in the app.
 3. Run `~/.local/bin/rustune doctor` to check the local setup. Open Rustune, select a song, press <kbd>Enter</kbd> and choose **Play song** to replace the current queue.
 
