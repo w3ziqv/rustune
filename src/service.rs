@@ -4,6 +4,7 @@ mod operations;
 mod persistence;
 mod playlist_journal;
 mod playlist_write;
+mod queue_page;
 use crate::backend::driver::{AudioDriver, DriverFactory, NativeFactory};
 use operations::{AlbumEvent, DiskDone, Operation, Pending, Preparing};
 use persistence::Receipt;
@@ -611,36 +612,12 @@ impl Engine {
             Request::Subscribe => anyhow::bail!("subscription requires a dedicated connection"),
             Request::Status => return Ok(serde_json::to_value(self.status())?),
             Request::QueuePage { offset, annotated } => {
-                let page: Vec<_> = self
-                    .queue
-                    .tracks
-                    .iter()
-                    .skip(offset)
-                    .take(self.config.performance.limits().page_size)
-                    .collect();
-                let payload = if annotated {
-                    // Bounded per-rows ranks keep paged scrolling wire-sized
-                    // independently of the whole queue length.
-                    let wanted: std::collections::HashSet<u64> =
-                        page.iter().map(|entry| entry.entry_id).collect();
-                    let ranks = self.queue.upcoming_ranks_for(&wanted);
-                    let annotations: serde_json::Map<String, serde_json::Value> = page
-                        .iter()
-                        .map(|entry| {
-                            let rank = ranks.get(&entry.entry_id);
-                            (
-                                entry.entry_id.to_string(),
-                                rank.map_or(serde_json::Value::Null, |rank| {
-                                    serde_json::json!(rank)
-                                }),
-                            )
-                        })
-                        .collect();
-                    json!({"items":page,"offset":offset,"total":self.queue.tracks.len(),"revision":self.queue.revision,"upcoming_ranks":annotations})
-                } else {
-                    json!({"items":page,"offset":offset,"total":self.queue.tracks.len(),"revision":self.queue.revision,"upcoming":self.queue.upcoming_ids()})
-                };
-                return Ok(payload);
+                return Ok(queue_page::queue_page(
+                    &self.queue,
+                    offset,
+                    self.config.performance.limits().page_size,
+                    annotated,
+                ));
             }
             Request::History => return Ok(json!(self.history)),
             Request::RecordSearch(term) => {
