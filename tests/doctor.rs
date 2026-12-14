@@ -159,6 +159,7 @@ async fn doctor_recognizes_a_running_daemon_without_starting_playback() {
     let report = install.json();
     assert_eq!(report["service"]["state"], "running");
     assert_eq!(report["service"]["pid"], daemon.id().unwrap());
+    assert_eq!(report["service"]["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(report["service"]["helper_protocol"], 2);
     assert_eq!(report["audio_helper"]["state"], "missing");
     assert_eq!(report["source_quality"], "Source quality unknown");
@@ -199,6 +200,7 @@ async fn doctor_flags_old_daemon_even_when_the_clients_sibling_helper_matches() 
     for (protocol, protocol_label) in [
         (None, "helper protocol unreported"),
         (Some(1), "helper protocol 1, expected 2"),
+        (Some(2), "helper protocol 2"),
     ] {
         let install = Installation::new();
         install.install_helper_protocol(2);

@@ -57,6 +57,8 @@ fn default_history() -> bool {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Status {
     #[serde(default)]
+    pub rustune_version: Option<String>,
+    #[serde(default)]
     pub helper_protocol: Option<u32>,
     #[serde(default)]
     pub client_pids: Vec<u32>,
@@ -369,6 +371,7 @@ impl Engine {
     fn status(&self) -> Status {
         let account_generation = self.catalog.account_generation();
         Status {
+            rustune_version: Some(env!("CARGO_PKG_VERSION").into()),
             helper_protocol: Some(rustune_core::protocol::PROTOCOL_VERSION),
             client_pids: self
                 .clients

@@ -40,6 +40,7 @@ enum Service {
     Unresponsive,
     Running {
         pid: u32,
+        version: Option<String>,
         helper_protocol: Option<u32>,
     },
 }
@@ -88,6 +89,7 @@ impl Report {
                 Service::Unresponsive => "Service: no valid IPC response".into(),
                 Service::Running {
                     pid,
+                    ref version,
                     helper_protocol,
                 } => {
                     let protocol = match helper_protocol {
@@ -97,7 +99,10 @@ impl Report {
                         Some(version) => version.to_string(),
                         None => "unreported".into(),
                     };
-                    format!("Service: running (PID {pid}) · helper protocol {protocol}")
+                    let release = version.as_deref().unwrap_or("unreported");
+                    format!(
+                        "Service: running (PID {pid}) · version {release} · helper protocol {protocol}"
+                    )
                 }
             },
             format!(
@@ -160,9 +165,9 @@ pub async fn inspect(paths: &Paths) -> Report {
         Service::NotRunning => next_steps.push("Start a service with rustune or rustune daemon."),
         Service::Unresponsive => next_steps.push("Check or restart the local Rustune service."),
         Service::Running {
-            helper_protocol, ..
-        } if helper_protocol != Some(PROTOCOL_VERSION) => next_steps
-            .push("Restart the Rustune service with matching rustune and rustune-audio binaries."),
+            helper_protocol, ref version, ..
+        } if helper_protocol != Some(PROTOCOL_VERSION) || version.as_deref() != Some(env!("CARGO_PKG_VERSION")) => next_steps
+            .push("Restart the Rustune service after updating both binaries. Use rustune ctl shutdown, then reopen Rustune. For systemd use systemctl --user restart rustune.service."),
         Service::Running { .. } => {}
     }
     if !session_dbus {
@@ -232,6 +237,17 @@ async fn service(paths: &Paths) -> (Service, Option<Status>) {
             Ok(status) => (
                 Service::Running {
                     pid: status.pid,
+                    // Only numeric release versions belong in a shareable report.
+                    version: status
+                        .rustune_version
+                        .as_ref()
+                        .filter(|v| {
+                            v.len() <= 32
+                                && v.split('.').count() == 3
+                                && v.split('.')
+                                    .all(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()))
+                        })
+                        .cloned(),
                     helper_protocol: status.helper_protocol,
                 },
                 Some(status),
