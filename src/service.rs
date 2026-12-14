@@ -254,7 +254,7 @@ struct Engine {
     staged_transport_epoch: u64,
     deferred_ended: bool,
     receipts: Vec<Receipt>,
-    undo: Option<Queue>,
+    undo: Option<operations::Undo>,
     pending: Option<Pending>,
     disk_tx: mpsc::Sender<DiskDone>,
     disk_events: mpsc::Receiver<DiskDone>,

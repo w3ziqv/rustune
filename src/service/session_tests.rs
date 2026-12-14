@@ -1129,3 +1129,50 @@ async fn sleep_expiry_does_not_claim_success_when_the_worker_rejects_pause() {
     assert!(e.sleep_until.is_none());
     assert!(e.message.contains("could not pause"));
 }
+
+#[tokio::test]
+async fn edit_undo_keeps_transport_and_restores_exact_duplicate() {
+    let (_dir, mut e) = super::tests::engine();
+    e.queue.tracks[1].track = e.queue.tracks[0].track.clone();
+    let id = e.queue.tracks[1].entry_id;
+    e.playback.position = 19.;
+    e.playback.phase = PlaybackPhase::Paused;
+    for action in [
+        QueueAction::MoveBy {
+            entry_id: id,
+            delta: -1,
+        },
+        QueueAction::RemoveAndAdvance { entry_id: id },
+    ] {
+        commit(&mut e, action).await.unwrap();
+        assert_ne!(e.queue.index(id), Some(1));
+        let rev = e.queue.revision;
+        commit(&mut e, QueueAction::Undo).await.unwrap();
+        assert_eq!(e.queue.index(id), Some(1));
+        assert_eq!(e.queue.current, Some(0));
+        assert_eq!(e.playback.position, 19.);
+        assert_eq!(e.playback.phase, PlaybackPhase::Paused);
+        assert!(e.queue.revision > rev);
+        assert!(e.undo.is_none());
+    }
+}
+
+#[tokio::test]
+async fn edit_undo_is_invalidated_by_later_queue_changes() {
+    let (_dir, mut e) = super::tests::engine();
+    let entry_id = e.queue.tracks[2].entry_id;
+    commit(&mut e, QueueAction::RemoveAndAdvance { entry_id })
+        .await
+        .unwrap();
+    assert!(e.undo.is_some());
+    commit(
+        &mut e,
+        QueueAction::SetRepeat {
+            repeat: Repeat::All,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(e.undo.is_none());
+    assert!(commit(&mut e, QueueAction::Undo).await.is_err());
+}

@@ -80,13 +80,13 @@ pub(super) fn load(paths: &Paths, max_queue: usize) -> Result<SavedState> {
         "saved state exceeds 16 MiB"
     );
     use std::io::Read;
-    let mut bytes = Vec::new();
-    fs::File::open(&path)?
-        .take(MAX_STATE_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)?;
-    ensure!(bytes.len() <= MAX_STATE_BYTES, "saved state exceeds 16 MiB");
-    let mut state: SavedState =
-        serde_json::from_slice(&bytes).map_err(|_| anyhow::anyhow!("Saved state is invalid"))?;
+    // A long queue can be close to 16 MiB. Parse from a bounded reader so
+    // we never retain both the JSON document and all decoded song strings.
+    let mut input =
+        std::io::BufReader::new(fs::File::open(&path)?).take(MAX_STATE_BYTES as u64 + 1);
+    let mut state: SavedState = serde_json::from_reader(&mut input)
+        .map_err(|_| anyhow::anyhow!("Saved state is invalid"))?;
+    ensure!(input.limit() > 0, "saved state exceeds 16 MiB");
     ensure!(
         state.version <= STATE_VERSION,
         "Saved state is from a newer Rustune version"
@@ -129,16 +129,24 @@ fn store_with_sync(
     max_queue: usize,
     sync: impl FnOnce(&std::path::Path) -> std::io::Result<()>,
 ) -> Result<()> {
-    let bytes = encode(state, max_queue)?;
     let path = paths.data.join("state.json");
     let backup = if path.try_exists()? {
         // Retain only a validated previous state. Never overwrite a corrupt original.
         load(paths, max_queue)?;
-        Some(fs::read(&path)?)
+        use std::io::Read;
+        let mut backup = Vec::new();
+        fs::File::open(&path)?
+            .take(MAX_STATE_BYTES as u64 + 1)
+            .read_to_end(&mut backup)?;
+        ensure!(
+            backup.len() <= MAX_STATE_BYTES,
+            "saved state exceeds 16 MiB"
+        );
+        Some(backup)
     } else {
         None
     };
-    install(paths, bytes, backup, sync)
+    install(paths, encode(state, max_queue)?, backup, sync)
 }
 fn install(
     paths: &Paths,

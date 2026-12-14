@@ -16,6 +16,18 @@ pub struct Operation {
     #[serde(default)]
     pub replaced_queue: bool,
 }
+#[derive(Serialize)]
+pub(super) enum Undo {
+    Snapshot(Queue),
+    Edit(crate::queue::EditUndo),
+}
+
+/// Only materialize an inverse after a durable commit, from the old queue.
+pub(super) enum Remember {
+    Snapshot,
+    Edit(usize),
+}
+
 pub(super) enum After {
     Keep,
     Start { entry_id: u64, paused: bool },
@@ -32,7 +44,7 @@ pub(super) struct Pending {
     kind: WriteKind,
     pub(super) private_playlist: bool,
     pub after: After,
-    pub undo: Option<Queue>,
+    pub undo: Option<Remember>,
     pub reply: Option<oneshot::Sender<Reply>>,
     pub key: String,
 }
@@ -90,7 +102,7 @@ impl Engine {
         &mut self,
         queue: Queue,
         after: After,
-        undo: Option<Queue>,
+        undo: Option<Remember>,
         key: String,
         fingerprint: String,
     ) -> Result<()> {
@@ -101,7 +113,7 @@ impl Engine {
         &mut self,
         queue: Queue,
         after: After,
-        undo: Option<Queue>,
+        undo: Option<Remember>,
         key: String,
         fingerprint: String,
         account_guard: Option<nix::fcntl::Flock<std::fs::File>>,
@@ -265,7 +277,11 @@ impl Engine {
         ) {
             self.require_playback_start()?;
         }
-        let mut q = self.queue.clone();
+        let mut q = match (&action, &self.undo) {
+            (QueueAction::PlayContext { .. }, _) => self.queue.replacement_base(),
+            (QueueAction::Undo, Some(Undo::Snapshot(previous))) => previous.clone(),
+            _ => self.queue.clone(),
+        };
         let mut undo = None;
         let mut after = After::Keep;
         match action {
@@ -276,7 +292,7 @@ impl Engine {
                 shuffle,
             } => {
                 validate_songs(&tracks)?;
-                undo = Some(self.queue.clone());
+                undo = Some(Remember::Snapshot);
                 q.replace(tracks, start, shuffle, context)?;
                 after = After::Start {
                     entry_id: q.current_entry_id().expect("replace selects entry"),
@@ -300,18 +316,17 @@ impl Engine {
                 q.append(tracks, context)?;
             }
             QueueAction::ClearUpcoming => {
-                undo = Some(self.queue.clone());
+                undo = Some(Remember::Snapshot);
                 q.clear_upcoming();
             }
-            QueueAction::Undo => {
-                q = self
-                    .undo
-                    .clone()
-                    .context("No queue replacement or clear to undo")?;
-                q.next_entry_id = q.next_entry_id.max(self.queue.next_entry_id);
-                q.revision = self.queue.revision.saturating_add(1);
-                after = After::Undo;
-            }
+            QueueAction::Undo => match self.undo.as_ref().context("No queue edit to undo")? {
+                Undo::Edit(edit) => edit.apply(&mut q)?,
+                Undo::Snapshot(_) => {
+                    q.next_entry_id = q.next_entry_id.max(self.queue.next_entry_id);
+                    q.revision = self.queue.revision.saturating_add(1);
+                    after = After::Undo;
+                }
+            },
             QueueAction::SetShuffle { enabled } => q.set_shuffle(enabled),
             QueueAction::SetRepeat { repeat } => {
                 q.repeat = repeat;
@@ -323,6 +338,7 @@ impl Engine {
                 let to = from
                     .checked_add_signed(isize::from(delta))
                     .context("Already at the start")?;
+                undo = Some(Remember::Edit(from));
                 ensure!(q.move_item(from, to), "Already at the end");
             }
             QueueAction::Move { entry_id, before } => {
@@ -333,6 +349,7 @@ impl Engine {
                     q.tracks.len()
                 };
                 let to = if to > from { to - 1 } else { to };
+                undo = Some(Remember::Edit(from));
                 ensure!(q.move_item(from, to), "Invalid queue move");
             }
             QueueAction::RemoveAndAdvance { entry_id } => {
@@ -345,6 +362,7 @@ impl Engine {
                 } else {
                     None
                 };
+                undo = Some(Remember::Edit(index));
                 q.remove(index);
                 if current {
                     if let Some(id) = successor {
@@ -410,13 +428,20 @@ impl Engine {
                 Ok(serde_json::to_value(&self.history).expect("history serializes"))
             }
             Ok(()) => {
-                self.queue = done.state.queue;
+                let old = std::mem::replace(&mut self.queue, done.state.queue);
                 self.receipts = done.state.receipts;
-                let replaced =
-                    pending.undo.is_some() && matches!(pending.after, After::Start { .. });
-                if let Some(undo) = pending.undo.take() {
-                    self.undo = Some(undo);
-                }
+                let replaced = matches!(pending.undo, Some(Remember::Snapshot))
+                    && matches!(pending.after, After::Start { .. });
+                self.undo = match pending.undo {
+                    Some(Remember::Snapshot) => Some(Undo::Snapshot(old)),
+                    Some(Remember::Edit(index)) => Some(Undo::Edit(
+                        crate::queue::EditUndo::capture(old, index, &self.queue),
+                    )),
+                    None => self
+                        .undo
+                        .take()
+                        .filter(|undo| matches!(undo, Undo::Snapshot(_))),
+                };
                 if let Some(op) = &mut self.operation
                     && op.id == pending.key
                 {

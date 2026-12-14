@@ -49,6 +49,55 @@ pub struct Queue {
     priority: Vec<u64>,
     stop_after_current: bool,
 }
+/// A one-step inverse for a committed edit. Keep one removed row at most.
+/// History stores entry IDs only. Revision matching prevents stale restores.
+#[derive(Debug, Serialize)]
+pub(crate) struct EditUndo {
+    revision: u64,
+    index: usize,
+    entry_id: u64,
+    removed: Option<Box<QueueEntry>>,
+    history: Vec<u64>,
+    forward: Vec<u64>,
+    priority: Vec<u64>,
+}
+impl EditUndo {
+    pub(crate) fn capture(mut before: Queue, index: usize, after: &Queue) -> Self {
+        let entry_id = before.tracks[index].entry_id;
+        let removed = (before.tracks.len() > after.tracks.len())
+            .then(|| Box::new(before.tracks.swap_remove(index)));
+        Self {
+            revision: after.revision,
+            index,
+            entry_id,
+            removed,
+            history: before.history,
+            forward: before.forward,
+            priority: before.priority,
+        }
+    }
+
+    pub(crate) fn apply(&self, queue: &mut Queue) -> Result<()> {
+        ensure!(queue.revision == self.revision, "Queue changed since edit");
+        let current = queue.current_entry_id();
+        if let Some(row) = &self.removed {
+            queue.tracks.insert(self.index, (**row).clone());
+        } else {
+            let from = queue
+                .index(self.entry_id)
+                .ok_or_else(|| anyhow::anyhow!("Entry removed"))?;
+            let row = queue.tracks.remove(from);
+            queue.tracks.insert(self.index, row);
+        }
+        queue.current = current.and_then(|id| queue.index(id));
+        queue.history.clone_from(&self.history);
+        queue.forward.clone_from(&self.forward);
+        queue.priority.clone_from(&self.priority);
+        queue.changed();
+        Ok(())
+    }
+}
+
 impl Queue {
     pub fn changed(&mut self) {
         self.revision = self.revision.saturating_add(1);
@@ -150,6 +199,14 @@ impl Queue {
         self.changed();
         Ok(())
     }
+    pub(crate) fn replacement_base(&self) -> Self {
+        Self {
+            repeat: self.repeat,
+            revision: self.revision,
+            next_entry_id: self.next_entry_id,
+            ..Default::default()
+        }
+    }
     pub fn replace(
         &mut self,
         tracks: Vec<Track>,
@@ -161,12 +218,7 @@ impl Queue {
             !tracks.is_empty() && start < tracks.len() && tracks.len() <= MAX_QUEUE,
             "invalid playback context"
         );
-        let mut next = Self {
-            repeat: self.repeat,
-            revision: self.revision,
-            next_entry_id: self.next_entry_id,
-            ..Self::default()
-        };
+        let mut next = self.replacement_base();
         next.append(tracks, context)?;
         next.current = Some(start);
         if shuffle {
