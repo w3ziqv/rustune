@@ -8,7 +8,7 @@ A native terminal player built with Rust and Ratatui.
 
 <img src="docs/screenshots/rustune-readme.gif" width="576" alt="M83’s Midnight City keeps playing as the user searches for Pink Floyd’s The Wall, moves from track 25 to 26 with Page Down, and queues Outside the Wall.">
 
-[**v0.8.0 prerelease**](https://github.com/w3ziqv/rustune/releases/tag/v0.8.0) · [Static screenshots](#screenshots) · [MIT license](LICENSE)
+**v0.9.0 prerelease candidate** · [Published builds](https://github.com/w3ziqv/rustune/releases) · [Static screenshots](#screenshots) · [MIT license](LICENSE)
 
 </div>
 
@@ -18,8 +18,10 @@ A native terminal player built with Rust and Ratatui.
 
 ## Installation
 
+The v0.9.0 download commands work once the [release assets](https://github.com/w3ziqv/rustune/releases) are public. Until then, use a verified local package, [build from source](docs/installation.md#build-from-source) or follow the [v0.8.0 instructions](https://github.com/w3ziqv/rustune/tree/v0.8.0#installation).
+
 **Arch Linux x86_64** users can [install the binary package with pacman](docs/installation.md#arch-linux-x86_64).
-The package is called `rustune-applemusic-bin`. The AUR package `rustune-bin` is a different player.
+Launch it with `/usr/bin/rustune` if an older home installation still comes first on your PATH. The package is called `rustune-applemusic-bin`. The AUR package `rustune-bin` is a different player.
 
 The prebuilt release supports **x86_64 Linux with glibc 2.39 or newer**. Run the installer as your regular user with Bash, curl and Python 3.9+. To upgrade, quit Rustune and stop any running service with `rustune ctl shutdown`.
 
@@ -29,7 +31,7 @@ work=$(mktemp -d)
 cleanup() { rm -f -- "$work/install.py"; rmdir -- "$work"; }
 trap cleanup EXIT
 curl --disable --fail --silent --show-error --location --proto "=https" --proto-redir "=https" --connect-timeout 15 --max-time 60 --max-filesize 65536 \
-  https://raw.githubusercontent.com/w3ziqv/rustune/v0.8.0/scripts/install.py -o "$work/install.py"
+  https://raw.githubusercontent.com/w3ziqv/rustune/v0.9.0/scripts/install.py -o "$work/install.py"
 python3 "$work/install.py"'
 ```
 
@@ -45,9 +47,13 @@ The demo shows live playback in Xfce Terminal using the v0.7.1 interface. The au
 
 ## Playback
 
+For the Arch package use `/usr/bin/rustune` in the following commands. For the home installer use the paths shown below.
+
 1. Place your compatible, signed `libwidevinecdm.so` in `${XDG_CACHE_HOME:-$HOME/.cache}/rustune/drm/`. Use real directories owned by your user (`0700` for both `rustune` and `drm`) and a regular file (`0600`). See [migration instructions](docs/configuration.md#local-cdm-checks). The proprietary CDM is distributed separately.
 2. Run `~/.local/bin/rustune login` and enter your Music User Token at the masked prompt. You can also press <kbd>L</kbd> in the app.
 3. Run `~/.local/bin/rustune doctor` to check the local setup. Open Rustune, select a song, press <kbd>Enter</kbd> and choose **Play song** to replace the current queue.
+
+**After an upgrade**, run `rustune doctor`. If the service version is older or unreported, close the TUI and stop the old daemon before reopening Rustune. [See how to switch installations](docs/installation.md#arch-linux-x86_64).
 
 **If playback fails**, type `:audio` to inspect the helper and CDM checks. Saving a token only confirms local storage. Apple checks authorization when you request playback. If a local requirement is missing, Rustune keeps your queue and selection intact.
 

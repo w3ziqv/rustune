@@ -1,5 +1,7 @@
 # Installation
 
+The v0.9.0 remote installer and the Arch recipe need the corresponding GitHub Release. Before publication use a local package or build from source.
+
 ## Arch Linux x86_64
 
 Use **rustune-applemusic-bin** for this Apple Music client. The similarly named
@@ -8,9 +10,13 @@ before switching versions. If you have the local package, check its checksum
 against a trusted copy, then run in its download directory
 
 ```sh
-sudo pacman -U ./rustune-applemusic-bin-0.8.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./rustune-applemusic-bin-0.9.0-1-x86_64.pkg.tar.zst
+/usr/bin/rustune --version
 /usr/bin/rustune doctor
+/usr/bin/rustune
 ```
+
+For a running systemd user service, stop it with `systemctl --user stop rustune.service` before upgrading. For a standalone daemon, use `rustune ctl shutdown` after closing your TUI. Check the service version in `doctor` after starting the new build. A compatible helper protocol alone does not establish that the daemon has restarted.
 
 For later versions use the new filename with `pacman -U`. A standalone package
 does not register an update repository. This project has not published an AUR
@@ -33,7 +39,7 @@ without enabling it. For updates, pull the updated recipe, review it and repeat
 If you previously used the home installer, check `type -a rustune` and
 `systemctl --user cat rustune.service`. A previous executable or user unit
 in your home directory can take precedence. Back up any old launchers before
-moving them aside. Keep your XDG data, configuration and cache. Use
+moving them aside. After changing PATH or moving a launcher, run `hash -r` in Bash and check `command -v rustune`. If a user unit overrides the packaged one, check its `ExecStart` before restarting the service. Run `systemctl --user daemon-reload` after changing a unit. Keep your XDG data, configuration and cache. Use
 `/usr/bin/rustune login` for initial setup and `/usr/bin/rustune` to launch.
 Playback still needs a subscription, valid credentials and a compatible
 user-supplied CDM.
@@ -50,12 +56,12 @@ work=$(mktemp -d)
 cleanup() { rm -f -- "$work/install.py"; rmdir -- "$work"; }
 trap cleanup EXIT
 curl --disable --fail --silent --show-error --location --proto "=https" --proto-redir "=https" --connect-timeout 15 --max-time 60 --max-filesize 65536 \
-  https://raw.githubusercontent.com/w3ziqv/rustune/v0.8.0/scripts/install.py -o "$work/install.py"
+  https://raw.githubusercontent.com/w3ziqv/rustune/v0.9.0/scripts/install.py -o "$work/install.py"
 python3 "$work/install.py"'
 ```
 
 This installs `rustune` and its matching `rustune-audio` in `~/.local/bin`. The
-installer downloads the archive from the v0.8.0 GitHub Release, checks its
+installer downloads the archive from the v0.9.0 GitHub Release, checks its
 SHA-256 against the value pinned in the installer, and tests both executables
 before switching the active pair. Run `~/.local/bin/rustune doctor` after
 installation. To use the short `rustune` command, put `~/.local/bin` before
@@ -126,15 +132,17 @@ install in `~/.local/bin`. Run `"$rustune_source_bin/rustune" init`,
 needed. Close the running TUI and daemon before switching between builds.
 Both builds use the same XDG Rustune state by default.
 
-The script downloads and verifies checksum-pinned FFmpeg9.0.3, builds a private
+The script downloads and verifies checksum-pinned FFmpeg 9.0.3, builds a private
 AAC/MOV/HTTPS subset and both Rust executables. It requires network access for
 public source/dependencies. Artifacts live under `~/.cache/rustune-build` or
-`RUSTUNE_BUILD_CACHE`; system FFmpeg is unchanged. To use installed FFmpeg9
+`RUSTUNE_BUILD_CACHE`; system FFmpeg is unchanged. To use installed FFmpeg 9
 libraries instead, install its development headers and use
 `cargo build --locked --release`. Keep `rustune-audio` beside `rustune`.
 
 Install your compatible signed `libwidevinecdm.so` at
-`~/.cache/rustune/drm/libwidevinecdm.so` (directory0700, file0600). This proprietary
+`${XDG_CACHE_HOME:-$HOME/.cache}/rustune/drm/libwidevinecdm.so`. Set both
+`rustune` and `drm` directories to `0700` and the file to `0600`. Follow
+the [local CDM checks](configuration.md#local-cdm-checks) when upgrading. This proprietary
 module is not redistributed or installed by the build script. Playback requires
 an active Apple Music subscription and an accepted Media User Token. Application
 authorization is fetched anonymously from Apple's public site and cached privately.
@@ -176,14 +184,17 @@ approve an upload or run binaries downloaded from an untrusted source.
 For the release check, place the pinned FFmpeg source archive in the same
 directory as the binary archive and its checksum. Use Python 3.11 or later
 and a clean checkout of the exact revision to be tagged. Stop any running
-Rustune processes before the installer tests.
+Rustune processes before the installer tests. Record `build_commit=$(git rev-parse HEAD)`
+in a clean tree before building. Update the version numbers before this step.
+After building, change only the archive pins in the installer, Arch recipe and
+generated `.SRCINFO`, plus documentation. Commit those changes before verifying.
 
 ```sh
-python3 -B scripts/verify-release.py dist > dist/verification.json
+python3 -B scripts/verify-release.py --build-commit "$build_commit" dist > dist/verification.json
 ```
 
 The default check compares the three package versions, archive pin, checksum
-file and FFmpeg source pin. It exercises the installer offline in a temporary
+file, Arch metadata, license and service digests, and FFmpeg source pin. It exercises the installer offline in a temporary
 profile, then checks the files again. The JSON report records the verification
 commit, file hashes and packages in Cargo.lock. It does not attest to the
 origin of the build or identify every dynamically linked library.

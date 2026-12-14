@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.9.0
+
+- Preview a playlist change with `rustune playlist save 'Mix' --dry-run`.
+  Check the last result with `:playlist-status` or `rustune playlist status`.
+  If a response was lost, check Apple Music before starting another write.
+- Click an album or playlist action directly. Appending to an Apple playlist
+  opens a separate review, and only Enter sends the change.
+- Scroll large queues faster. Shuffled entries and duplicate songs retain
+  their individual positions, including after going back through history.
+- Detect old background services after upgrading. The player, audio helper
+  and `doctor` now share [local CDM checks](docs/configuration.md#local-cdm-checks).
+  Review private directory permissions if your previous installation used links.
+- Install a local Arch x86_64 package with `pacman -U`. The package installs
+  both executables under `/usr/bin` and an optional systemd user service.
+- Update the audio build to FFmpeg 9.0.3. Check dependency advisories weekly
+  and test offline upgrades against the exact release archive.
+
+Subscribed playback has not been reverified on this candidate. The last
+documented complete-song test used v0.6.1.
+
 ## v0.8.0
 
 - Press `a` to append a song from search results or `A` to play it next.
