@@ -92,7 +92,7 @@ Press **a** on a song result to append it or **A** to play it next. **Enter** op
 
 **Play next** inserts a track after the current song and any earlier Play next requests. **Append to end** adds it at the back. Duplicate tracks stay independent, so you can move or delete one copy. Restoring a saved queue leaves playback stopped.
 
-Library and playlist access require Apple authorization. The interface asks for confirmation before writing to your Apple Music account. See [playlist controls](docs/playlists.md) and [queue details](docs/queue.md).
+Library and playlist access require Apple authorization. The interface asks for confirmation before writing to your Apple Music account. Use `rustune playlist save 'Mix' --dry-run` to preview a queue export without sending it. Check the latest result with `:playlist-status` or `rustune playlist status`. If the result is uncertain, check Apple Music before starting another write. See [playlist controls](docs/playlists.md) and [queue details](docs/queue.md).
 
 Scroll the panel under the pointer. Click a song to open its actions, then scroll inside the menu to choose an option. Scrolling over the exposed list closes the menu and moves the list without changing the selection. If the selection is off screen, press Enter to bring it back, then Enter again to open its actions. Set `mouse = false` to disable mouse input.
 
@@ -220,4 +220,4 @@ cargo test
 cargo build --release --workspace
 ```
 
-Unit tests, public network tests, PTY checks and subscribed live playback are reported separately. See [validation](docs/validation.md), [architecture](docs/architecture.md) and [contributing](CONTRIBUTING.md).
+Unit tests, public network tests, PTY checks and subscribed live playback are reported separately. See [validation](docs/validation.md), [architecture](docs/architecture.md) and [contributing](CONTRIBUTING.md). See the [security policy](SECURITY.md) before reporting a vulnerability.

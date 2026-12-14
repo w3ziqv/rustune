@@ -16,7 +16,10 @@ sudo pacman -U ./rustune-applemusic-bin-0.9.0-1-x86_64.pkg.tar.zst
 /usr/bin/rustune
 ```
 
-For a running systemd user service, stop it with `systemctl --user stop rustune.service` before upgrading. For a standalone daemon, use `rustune ctl shutdown` after closing your TUI. Check the service version in `doctor` after starting the new build. A compatible helper protocol alone does not establish that the daemon has restarted.
+Stop a running systemd user service with `systemctl --user stop rustune.service` before upgrading.
+For a standalone daemon, use `rustune ctl shutdown` after closing your TUI.
+Check the service version in `doctor` after starting the new build.
+A compatible helper protocol alone does not establish that the daemon has restarted.
 
 For later versions use the new filename with `pacman -U`. A standalone package
 does not register an update repository. This project has not published an AUR
@@ -39,7 +42,11 @@ without enabling it. For updates, pull the updated recipe, review it and repeat
 If you previously used the home installer, check `type -a rustune` and
 `systemctl --user cat rustune.service`. A previous executable or user unit
 in your home directory can take precedence. Back up any old launchers before
-moving them aside. After changing PATH or moving a launcher, run `hash -r` in Bash and check `command -v rustune`. If a user unit overrides the packaged one, check its `ExecStart` before restarting the service. Run `systemctl --user daemon-reload` after changing a unit. Keep your XDG data, configuration and cache. Use
+moving them aside. After changing PATH or moving a launcher, run `hash -r`
+in Bash and check `command -v rustune`. If a user unit overrides the packaged
+one, check its `ExecStart` before restarting the service. Run
+`systemctl --user daemon-reload` after changing a unit.
+Keep your XDG data, configuration and cache. Use
 `/usr/bin/rustune login` for initial setup and `/usr/bin/rustune` to launch.
 Playback still needs a subscription, valid credentials and a compatible
 user-supplied CDM.
