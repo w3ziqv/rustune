@@ -507,6 +507,10 @@ with tempfile.TemporaryDirectory(prefix="rustune-pty-playlist-") as folder:
             assert token_file.read_text() == "synthetic-only"
 
             compact(42, 120)
+            # Do not let the pre-refresh row satisfy the next wait. Escape
+            # from login returns to this same playlist page.
+            type_keys(b"1")
+            expect("leave the old playlist page", lambda: seen("SEARCH  songs") and not seen("Fixture Mix"))
             type_keys(b"3")
             expect("playlist source opens for destination flow", lambda: seen("Fixture Mix"))
             type_keys(b"\r")
@@ -525,7 +529,7 @@ with tempfile.TemporaryDirectory(prefix="rustune-pty-playlist-") as folder:
             expect("editable target still requires confirmation", lambda: seen("CONFIRM ACCOUNT WRITE"))
             type_keys(b"\x1b")
 
-            compact(12, 140)
+            compact(12, 120)
             type_keys(b"1/fixture\r")
             expect("search returns in laid-out side panels", lambda: seen("Public song 1"))
             rows_before = [line[20:111] for line in screen.display[5:8]]
@@ -533,12 +537,18 @@ with tempfile.TemporaryDirectory(prefix="rustune-pty-playlist-") as folder:
             expect("short left panel reaches Settings", lambda: any("Settings" in line[:18] for line in screen.display))
             type_keys(wheel(9, 5, False), 10)
             expect("left panel returns to Search", lambda: any("Search" in line[:18] for line in screen.display))
-            type_keys(wheel(125, 5), 28)
-            expect("right panel reaches last details", lambda: seen("Choose Play for"))
-            type_keys(wheel(125, 5, False), 28)
-            expect("right panel returns to its heading", lambda: seen("APPLE MUSIC"))
             assert [line[20:111] for line in screen.display[5:8]] == rows_before
+            compact(28, 140)
+            expect("wide tabs keep search content", lambda: seen("1 Search") and seen("Public song 1"))
+            assert "SELECTION" in screen.display[3][:45] and "Public song 1" in screen.display[5][:45]
+            rows_before = [line[48:] for line in screen.display[5:18]]
+            type_keys(wheel(9, 6), 8)
+            assert [line[48:] for line in screen.display[5:18]] == rows_before
             assert [offset for kind, offset in catalog_pages if kind == "search:songs"][-1] == 0
+            type_keys(click(62, 1))
+            expect("tab click opens queue", lambda: seen("QUEUE ") and seen("Track 1"))
+            type_keys(click(16, 1))
+            expect("tab click opens search", lambda: seen("SEARCH  songs"))
 
             compact(12, 70)
             type_keys(b"?")

@@ -49,7 +49,7 @@ pub(super) enum Focus {
 }
 
 use ratatui::{
-    layout::{Constraint, Layout, Rect, Size},
+    layout::{Rect, Size},
     widgets::{Block, Borders, Padding},
 };
 
@@ -71,35 +71,40 @@ pub(super) struct ShellAreas {
     pub status: Rect,
 }
 pub(super) fn layout(size: Size, screen: Screen) -> ShellAreas {
-    let [top, body, player, status] = Layout::vertical([
-        Constraint::Length(2),
-        Constraint::Fill(1),
-        Constraint::Length(if screen == Screen::NowPlaying || size.height < 10 {
-            0
-        } else {
-            3
-        }),
-        Constraint::Length(1),
-    ])
-    .areas(Rect::new(0, 0, size.width, size.height));
-    let (nav, main) = if size.width >= 100 {
-        let [nav, main] =
-            Layout::horizontal([Constraint::Length(18), Constraint::Fill(1)]).areas(body);
-        (Some(nav), main)
+    // No constraint solver or layout cache is needed for fixed cell budgets.
+    let top = Rect::new(0, 0, size.width, 2.min(size.height));
+    let status = Rect::new(
+        0,
+        size.height.saturating_sub(1),
+        size.width,
+        u16::from(size.height > 2),
+    );
+    let rows = if screen == Screen::NowPlaying || size.height < 10 {
+        0
     } else {
-        (None, body)
+        3
     };
-    let (main, detail) = if size.width >= 130
+    let player = Rect::new(0, status.y.saturating_sub(rows), size.width, rows);
+    let mut main = Rect::new(
+        0,
+        top.bottom(),
+        size.width,
+        player.y.saturating_sub(top.bottom()),
+    );
+    let mut left = |width| {
+        let column = Rect::new(0, main.y, width, main.height);
+        main.x = width;
+        main.width -= width;
+        column
+    };
+    let nav = (100..130).contains(&size.width).then(|| left(18));
+    let detail = (size.width >= 130
+        && size.height >= 28
         && matches!(
             screen,
             Screen::Search | Screen::Library | Screen::Playlists | Screen::Queue
-        ) {
-        let [main, detail] =
-            Layout::horizontal([Constraint::Fill(1), Constraint::Length(29)]).areas(main);
-        (main, Some(detail))
-    } else {
-        (main, None)
-    };
+        ))
+    .then(|| left((size.width / 3).clamp(42, 54)));
     ShellAreas {
         top,
         nav,
@@ -107,5 +112,19 @@ pub(super) fn layout(size: Size, screen: Screen) -> ShellAreas {
         detail,
         player,
         status,
+    }
+}
+
+impl ShellAreas {
+    pub fn tabs(&self) -> bool {
+        self.top.width >= 130
+    }
+    pub fn has_navigation(&self) -> bool {
+        self.nav.is_some() || self.tabs()
+    }
+    pub fn tab(&self, index: usize) -> Rect {
+        // Leave the last 21 columns free for the update button.
+        let width = (self.top.width - 35) / 7;
+        Rect::new(14 + index as u16 * width, self.top.y, width, 1)
     }
 }

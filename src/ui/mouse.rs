@@ -39,7 +39,7 @@ impl App {
             || self.song_actions.is_some()
             || self.input != Input::None;
         let catalog = (self.catalog_screen()
-            && (shell.nav.is_some() || self.focus != Focus::Navigation))
+            && (shell.has_navigation() || self.focus != Focus::Navigation))
             .then(|| {
                 let list = self.catalog_areas(shell.main)[1];
                 (
@@ -175,17 +175,23 @@ impl App {
                     && self.song_actions.is_none()
                     && self.input == Input::None =>
             {
-                if let Some(nav) = shell.nav.map(|nav| navigation::nav_block().inner(nav))
-                    && nav.contains(point)
-                    && let Some(index) = self.nav_range(nav).nth(usize::from(point.y - nav.y))
-                {
+                let tab = if shell.tabs() {
+                    (0..Screen::MAIN.len()).find(|&index| shell.tab(index).contains(point))
+                } else {
+                    shell
+                        .nav
+                        .map(|nav| navigation::nav_block().inner(nav))
+                        .filter(|nav| nav.contains(point))
+                        .and_then(|nav| self.nav_range(nav).nth(usize::from(point.y - nav.y)))
+                };
+                if let Some(index) = tab {
                     if Screen::MAIN[index] == Screen::Lyrics {
                         self.inspected_track = None;
                         self.remember_view();
                     }
                     return (false, self.go(Screen::MAIN[index]));
                 }
-                if shell.nav.is_none() && self.focus == Focus::Navigation {
+                if !shell.has_navigation() && self.focus == Focus::Navigation {
                     return (false, None);
                 }
                 if self.screen == Screen::Settings {
@@ -259,13 +265,13 @@ impl App {
                 Screen::MAIN.len().saturating_sub(usize::from(nav.height)),
             ));
         } else if let Some(detail) = shell.detail
-            && let body = Self::detail_block().inner(self.detail_area(detail, self.viewport.height))
+            && let body = self.detail_area(detail)
             && body.contains(point)
         {
             self.detail_scroll =
                 scroll::text_offset(self.detail_paragraph(), body, self.detail_scroll, direction);
         } else if shell.main.contains(point)
-            && (shell.nav.is_some() || self.focus != Focus::Navigation)
+            && (shell.has_navigation() || self.focus != Focus::Navigation)
         {
             let main = shell.main;
             match self.screen {

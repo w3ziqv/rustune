@@ -94,14 +94,14 @@ with tempfile.TemporaryDirectory(prefix='rustune-functional-') as directory:
         wait(lambda:'RUSTUNE' in text(),'tested binary renders main player')
         check(screen.buffer[0][1].bg=='161619' and screen.buffer[0][1].fg=='b8a7d9','actual terminal graphite background and accent')
         send(b'5')
-        for x in [30,46,63]:
+        for x in [13,33,52]:
             command('stop');wait(lambda:'Failed:' not in text(),'clear previous audio error before click '+str(x))
             send(f'\x1b[<0;{x};35M'.encode())
             wait(lambda:'Native Linux playback' in text(),f'mouse control at column {x} reports unsupported native audio')
         send(b'4');wait(lambda:'Fixture Last' in text(),'queue navigation loads persisted items')
         send(b'J');wait(lambda:rpc('queue_page',{'offset':0})['data']['items'][1]['id']==first['id'],'keyboard queue move down')
         send(b'K');wait(lambda:rpc('queue_page',{'offset':0})['data']['items'][0]['id']==first['id'],'keyboard queue move up')
-        send(b'l');wait(lambda:'/ Lyrics' in text() and 'PREVIEW' in text(),'selected queue song opens a silent lyrics preview')
+        send(b'l');wait(lambda:'LYRICS' in text() and 'PREVIEW' in text(),'selected queue song opens a silent lyrics preview')
         wait(lambda:'LRCLIB' in text() and 'synced' in text(),'real synchronized lyrics in tested TUI',15)
         check(not any('▀' in line for line in screen.display), 'standalone lyrics has no artwork')
         before=text();send(b'jjjj');check(text()!=before,'lyrics keyboard scrolling changes visible rows')
@@ -145,7 +145,7 @@ with tempfile.TemporaryDirectory(prefix='rustune-functional-') as directory:
         for i in range(30,2,-1):
             assert edit(i)['ok']
         wait(lambda:'Simple Man' in text() and 'Queue Page Fixture 21' not in text(),'external shrink returns TUI to a valid queue page',3)
-        send(b'5');wait(lambda:'/ Now Playing' in text(),'return to player before clicking Quit')
+        send(b'5');wait(lambda:'ALBUM' in text() and 'TITLE' in text(),'return to player before clicking Quit')
         send(b'\x1b[<0;130;35M');tui.wait(timeout=5);check(tui.returncode==0,'Quit mouse button exits cleanly')
         check(daemon.poll() is None,'attached TUI leaves preexisting service alive')
         rpc('shutdown');daemon.wait(timeout=5);daemon=start_daemon();check(status()['queue_len']==3,'queue survives service restart')

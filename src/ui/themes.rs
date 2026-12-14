@@ -11,7 +11,7 @@ pub(super) struct Palette {
     pub(super) accent: Color,
     pub(super) panel: Color,
 }
-fn palette(c: &Config, name: &str) -> Palette {
+pub(super) fn palette(c: &Config, name: &str) -> Palette {
     let (bg, fg, muted, accent, panel) = match name {
         "prism" => (0x10141d, 0xfff1de, 0xb0bccf, 0xffc299, 0x243249),
         "aurora" => (0x081919, 0xe6fff2, 0xa0c0c1, 0x6cf0bf, 0x133833),

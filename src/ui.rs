@@ -6,6 +6,7 @@ mod equalizer;
 mod settings;
 mod themes;
 mod updates;
+mod workspace;
 use dialog::{Confirmation, Dialog};
 #[cfg(test)]
 mod flow_tests;
@@ -43,7 +44,7 @@ use ratatui::{
     layout::{Constraint, Layout, Rect, Size},
     style::{Color, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, Gauge, List, ListItem, Padding, Paragraph, Wrap},
+    widgets::{Block, Borders, Clear, List, ListItem, Padding, Paragraph, Wrap},
 };
 use std::{
     io::{IsTerminal, stdout},
@@ -96,6 +97,16 @@ enum BrowseState {
     Rejected,
     Limited,
 }
+struct QueueRow {
+    entry_id: u64,
+    context: crate::queue::QueueContext,
+}
+#[derive(Clone, Copy)]
+struct QueueCursor {
+    position: usize,
+    entry_id: u64,
+}
+
 pub struct App {
     updater: updates::Updates,
     theme_picker: Option<usize>,
@@ -124,7 +135,9 @@ pub struct App {
     account_generation: Option<u64>,
     playlist_dialog: Option<playlists::PlaylistDialog>,
     playlist_target: Option<ipc::PlaylistWriteSource>,
-    queue_rows: Vec<crate::queue::QueueEntry>,
+    queue_rows: Vec<QueueRow>,
+    queue_cursor: Option<QueueCursor>,
+    pending_move: Option<(u64, QueueCursor)>,
     queue_upcoming: std::collections::HashMap<u64, usize>,
     nav: usize,
     items: Vec<Track>,
@@ -186,6 +199,27 @@ impl App {
             self.queue_request = Some(*offset);
             self.queue_retry = None;
         }
+        if let Request::QueueAction {
+            action: ipc::QueueAction::MoveBy { entry_id, delta },
+            revision,
+            ..
+        } = &request
+            && self.screen == Screen::Queue
+            && let Some(row) = self
+                .queue_rows
+                .iter()
+                .position(|row| row.entry_id == *entry_id)
+            && let Some(position) =
+                (self.queue_offset + row).checked_add_signed(isize::from(*delta))
+        {
+            self.pending_move = Some((
+                *revision,
+                QueueCursor {
+                    entry_id: *entry_id,
+                    position,
+                },
+            ));
+        }
         match jobs.try_send(request) {
             Ok(()) => self.busy = true,
             Err(error) => {
@@ -195,6 +229,15 @@ impl App {
         }
     }
     fn request_failed(&mut self, request: &Request) {
+        if matches!(
+            request,
+            Request::QueueAction {
+                action: ipc::QueueAction::MoveBy { .. },
+                ..
+            }
+        ) {
+            self.pending_move = None;
+        }
         if matches!(request, Request::History | Request::DeleteHistory(_))
             && matches!(self.dialog, Some(Dialog::History { .. }))
         {
@@ -251,6 +294,8 @@ impl App {
             playlist_dialog: None,
             playlist_target: None,
             queue_rows: Vec::new(),
+            queue_cursor: None,
+            pending_move: None,
             queue_upcoming: std::collections::HashMap::new(),
             nav: 0,
             items: Vec::new(),
@@ -298,7 +343,7 @@ impl App {
             .map_or(self.config.performance, |s| s.profile);
         if self.screen == Screen::Lyrics
             || self.updater.open
-            || self.theme_picker.is_some()
+            || (self.theme_picker.is_some() && self.screen == Screen::NowPlaying)
             || !self.config.artwork
             || profile.limits().artwork_entries == 0
         {
@@ -306,14 +351,15 @@ impl App {
         }
         let cover_size = if self.screen == Screen::NowPlaying {
             player::cover_size(self, size)?
-        } else if navigation::layout(size, self.screen).detail.is_some() && size.height >= 28 {
-            artwork::COVER_SIZE
         } else {
-            return None;
+            self.panel_cover(navigation::layout(size, self.screen).detail?)?
+                .as_size()
         };
         let protocol = self.graphics.resolve(&self.config, cover_size).ok()?;
-        let url = self.displayed_track()?.artwork.as_ref()?.clone();
-        let background = match self.palette().bg {
+        let url = self.panel_track()?.artwork.as_ref()?.clone();
+        // Preview does not invalidate the already encoded cover. Commit the
+        // new letterbox colour only when the underlying theme changes.
+        let background = match themes::palette(&self.config, &self.config.theme).bg {
             Color::Rgb(r, g, b) => [r, g, b],
             _ => [0, 0, 0],
         };
@@ -422,6 +468,27 @@ impl App {
             || self.status.as_ref().is_some_and(|old| {
                 old.queue_len != status.queue_len || old.current != status.current
             });
+        if self.status.as_ref().is_some_and(|s| s.pid != status.pid) {
+            self.queue_cursor = None;
+            self.pending_move = None;
+        }
+        // Keep showing the original row until the service commits. Crossing
+        // a page boundary must request the destination page, not the old one.
+        if queue_replaced
+            && let Some((revision, cursor)) = self.pending_move.take()
+            && revision.checked_add(1) == Some(status.queue_revision)
+            && cursor.position < status.queue_len
+            && self.screen == Screen::Queue
+            && self
+                .queue_rows
+                .get(self.selected)
+                .is_some_and(|r| r.entry_id == cursor.entry_id)
+        {
+            let size = status.profile.limits().page_size;
+            self.queue_cursor = Some(cursor);
+            self.queue_offset = cursor.position / size * size;
+            self.selected = cursor.position % size;
+        }
         if changed {
             self.close_queue_actions();
             if self.screen == Screen::Queue && queue_replaced {
@@ -478,15 +545,8 @@ impl App {
             self.status.as_ref().map_or(0.0, |s| s.playback.position)
         }
     }
-    fn render_cover(&self, f: &mut Frame, area: Rect, p: Palette) {
-        let area = Rect::new(area.x, area.y, 26, 14);
-        f.render_widget(
-            Block::bordered()
-                .title(" ARTWORK ")
-                .border_style(Style::default().fg(p.fg)),
-            area,
-        );
-        let inner = Rect::new(area.x + 1, area.y + 1, 24, 12);
+    fn render_cover(&self, f: &mut Frame, area: Rect) {
+        let inner = area;
         let key = self.artwork_request(Size::new(f.area().width, f.area().height));
         let cover = self
             .cover
@@ -496,15 +556,13 @@ impl App {
             f.render_widget(ratatui_image::Image::new(image), inner);
         } else {
             f.render_widget(
-                Paragraph::new(
-                    if let Some(error) = self.smooth_error(artwork::COVER_SIZE) {
-                        error
-                    } else if cover.is_some() {
-                        "Artwork unavailable".into()
-                    } else {
-                        "Loading artwork…".into()
-                    },
-                )
+                Paragraph::new(if let Some(error) = self.smooth_error(inner.as_size()) {
+                    error
+                } else if cover.is_some() {
+                    "Artwork unavailable".into()
+                } else {
+                    "Loading artwork…".into()
+                })
                 .wrap(Wrap { trim: false }),
                 inner,
             );
@@ -541,7 +599,20 @@ impl App {
         self.diagnostics_generation = self.diagnostics_generation.wrapping_add(1);
         self.audio_info_scroll = 0;
     }
+    fn remember_queue_cursor(&mut self) {
+        if self.screen == Screen::Queue
+            && self.selection_on_page()
+            && let Some(row) = self.queue_rows.get(self.selected)
+        {
+            self.queue_cursor = Some(QueueCursor {
+                position: self.queue_offset + self.selected,
+                entry_id: row.entry_id,
+            });
+        }
+    }
+
     fn go(&mut self, screen: Screen) -> Option<Request> {
+        self.remember_queue_cursor();
         if screen == Screen::AudioInfo {
             self.refresh_diagnostics();
         }
@@ -584,6 +655,13 @@ impl App {
         self.browse_state = BrowseState::Idle;
         self.browse_retry = None;
         self.queue_offset = 0;
+        if screen == Screen::Queue
+            && let Some(cursor) = self.queue_cursor
+        {
+            let size = self.config.performance.limits().page_size;
+            self.queue_offset = cursor.position / size * size;
+            self.selected = cursor.position % size;
+        }
         self.catalog_offset = 0;
         self.kind = match screen {
             Screen::Library => "library",
@@ -699,7 +777,7 @@ impl App {
         };
         Ok(Some(req))
     }
-    fn accept(&mut self, r: &Request, value: serde_json::Value) -> Result<()> {
+    fn accept(&mut self, r: &Request, mut value: serde_json::Value) -> Result<()> {
         if let Request::Equalizer(settings) = r
             && self.eq_pending.as_ref() != Some(settings)
             && self.config.equalizer != *settings
@@ -822,7 +900,7 @@ impl App {
                     self.close_queue_actions();
                 }
                 let rows: Vec<crate::queue::QueueEntry> =
-                    serde_json::from_value(value["items"].clone())?;
+                    serde_json::from_value(value["items"].take())?;
                 let upcoming = match value.get("upcoming_ranks") {
                     Some(ranks) => ranks
                         .as_object()
@@ -852,8 +930,26 @@ impl App {
                 self.queue_request = None;
                 self.queue_retry = None;
                 self.queue_offset = *offset;
-                self.items = rows.iter().map(|entry| entry.track.clone()).collect();
-                self.queue_rows = rows;
+                self.items.clear();
+                self.queue_rows.clear();
+                self.items.reserve(rows.len());
+                self.queue_rows.reserve(rows.len());
+                for entry in rows {
+                    self.items.push(entry.track);
+                    self.queue_rows.push(QueueRow {
+                        entry_id: entry.entry_id,
+                        context: entry.context,
+                    });
+                }
+                if let Some(cursor) = self.queue_cursor.take()
+                    && !scrolling
+                    && let Some(pos) = self
+                        .queue_rows
+                        .iter()
+                        .position(|row| row.entry_id == cursor.entry_id)
+                {
+                    self.selected = pos;
+                }
                 self.queue_upcoming = upcoming;
                 self.rows_revision = self.rows_revision.wrapping_add(1);
                 self.finish_page(None, None);
@@ -963,6 +1059,7 @@ impl App {
             );
             return;
         }
+        let shell = navigation::layout(area.as_size(), self.screen);
         let navigation::ShellAreas {
             top,
             nav,
@@ -970,34 +1067,38 @@ impl App {
             detail,
             player,
             status,
-        } = navigation::layout(Size::new(area.width, area.height), self.screen);
-        let mode = self
-            .status
-            .as_ref()
-            .map_or(self.config.performance, |s| s.profile);
-        let title = Line::from(vec![
-            Span::styled(" RUSTUNE ", Style::default().fg(p.accent).bold()),
-            Span::styled(
-                format!("/ {}", self.screen.label()),
-                Style::default().fg(p.fg),
-            ),
-            Span::styled(
-                format!("    {mode:?}{}", if self.busy { " · working…" } else { "" }),
-                Style::default().fg(p.muted),
-            ),
-        ]);
-        f.render_widget(
-            Paragraph::new(title).block(
-                Block::new()
-                    .borders(Borders::BOTTOM)
-                    .border_style(Style::default().fg(p.fg)),
-            ),
-            top,
-        );
-        self.updater.draw_badge(f, p);
-        if let Some(colors) = p.shine {
-            themes::spectrum(f, Rect::new(top.x, top.y + 1, top.width, 1), colors);
+        } = shell;
+        if shell.tabs() {
+            self.tabs(f, &shell, p);
+        } else {
+            let mode = self
+                .status
+                .as_ref()
+                .map_or(self.config.performance, |s| s.profile);
+            let title = Line::from(vec![
+                Span::styled(" RUSTUNE ", Style::default().fg(p.accent).bold()),
+                Span::styled(
+                    format!("/ {}", self.screen.label()),
+                    Style::default().fg(p.fg),
+                ),
+                Span::styled(
+                    format!("    {mode:?}{}", if self.busy { " · working…" } else { "" }),
+                    Style::default().fg(p.muted),
+                ),
+            ]);
+            f.render_widget(
+                Paragraph::new(title).block(
+                    Block::new()
+                        .borders(Borders::BOTTOM)
+                        .border_style(Style::default().fg(p.fg)),
+                ),
+                top,
+            );
+            if let Some(colors) = p.shine {
+                themes::spectrum(f, Rect::new(top.x, top.y + 1, top.width, 1), colors);
+            }
         }
+        self.updater.draw_badge(f, p);
         if let Some(nav) = nav {
             let body = navigation::nav_block().inner(nav);
             let range = self.nav_range(body);
@@ -1041,7 +1142,7 @@ impl App {
             );
         }
         let content = main;
-        if self.focus == Focus::Navigation && nav.is_none() {
+        if self.focus == Focus::Navigation && !shell.has_navigation() {
             f.render_widget(
                 Paragraph::new(format!(
                     "Navigation: {}\n ↑/↓ choose · Enter/→ open · ←/Esc menu",
@@ -1055,70 +1156,9 @@ impl App {
             self.content(f, content, p);
         }
         if let Some(detail) = detail {
-            let text = self.detail_area(detail, area.height);
-            if text.y > detail.y {
-                self.render_cover(f, Rect::new(detail.x + 2, detail.y + 1, 26, 14), p);
-            }
-            let block = Self::detail_block().border_style(Style::default().fg(p.fg));
-            let body = block.inner(text);
-            f.render_widget(block, text);
-            scroll::render_text(
-                f,
-                self.detail_paragraph().style(Style::default().fg(p.muted)),
-                body,
-                self.detail_scroll,
-                p,
-            );
+            self.render_panel(f, detail, p);
         }
-        let [trackbar, progress] =
-            Layout::vertical([Constraint::Length(2), Constraint::Length(1)]).areas(player);
-        let s = self.status.as_ref();
-        let play = s.map(|s| &s.playback);
-        let track = play.and_then(|s| s.track.as_ref());
-        let label = track.map_or_else(
-            || format!("Nothing playing  ·  {} Search", self.binding("search")),
-            |t| {
-                format!(
-                    "{}  {} — {}",
-                    if play.is_some_and(|s| s.playing) {
-                        "▶"
-                    } else {
-                        "Ⅱ"
-                    },
-                    t.title,
-                    t.artist
-                )
-            },
-        );
-        let volume = play.map_or(self.config.volume, |s| s.volume);
-        f.render_widget(
-            Paragraph::new(Line::from(vec![
-                Span::styled(format!(" {label}"), Style::default().fg(p.fg)),
-                Span::styled(
-                    format!("   vol {:.0}%", volume * 100.0),
-                    Style::default().fg(p.accent),
-                ),
-            ]))
-            .block(
-                Block::new()
-                    .borders(Borders::TOP)
-                    .border_style(Style::default().fg(p.fg)),
-            ),
-            trackbar,
-        );
-        let (position, duration) = play.map_or((0.0, 0.0), |s| (s.position, s.duration));
-        let ratio = if duration > 0.0 {
-            (position / duration).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        f.render_widget(
-            Gauge::default()
-                .ratio(ratio)
-                .label(format!("{} / {}", time(position), time(duration)))
-                .gauge_style(Style::default().fg(p.accent).bg(p.panel)),
-            progress,
-        );
+        self.render_transport(f, player, p);
         let text = if self.input != Input::None {
             format!(
                 "{}{}{}",
@@ -1151,82 +1191,14 @@ impl App {
             status,
         );
     }
-    fn detail_block() -> Block<'static> {
-        Block::new()
-            .borders(Borders::LEFT)
-            .padding(Padding::new(2, 1, 1, 0))
+    fn use_columns(&self, area: Rect) -> bool {
+        area.width >= 70
+            && area.height >= 9
+            // Catalog pages are homogeneous. A missing artist gets a single
+            // wide title rather than an empty column, including on legacy IPC.
+            && self.items.first().is_some_and(|t|!t.artist.is_empty()
+                && matches!(t.kind.as_str(),"songs"|"library-songs"))
     }
-
-    fn detail_area(&self, area: Rect, terminal_height: u16) -> Rect {
-        if self.config.artwork
-            && self.config.performance != PerformanceMode::Minimal
-            && terminal_height >= 28
-            && self
-                .displayed_track()
-                .and_then(|t| t.artwork.as_ref())
-                .is_some()
-            && area.height > 15
-        {
-            Rect::new(area.x, area.y + 15, area.width, area.height - 15)
-        } else {
-            area
-        }
-    }
-
-    fn detail_paragraph(&self) -> Paragraph<'static> {
-        let s = self.status.as_ref();
-        let timer = match s.and_then(|status| status.sleep_remaining) {
-            Some(left) => format!(
-                "Sleep in {} · {}sleep 0 cancels",
-                time(left as f64),
-                self.command_key()
-            ),
-            None => format!("{}sleep 5m or 30s (0 cancels)", self.command_key()),
-        };
-        let mut info = format!(
-            "SESSION\n\n{}\n\nQueue: {} tracks\nRepeat: {:?}\nShuffle: {}\n\n{}\n\n{}login Save token\n{}profile Change resources\n{timer}\n\n{} Switch focus\n{} Help",
-            if s.is_some_and(|s| s.playback.authorized) {
-                "Apple Music authorized"
-            } else {
-                "Account acceptance unverified"
-            },
-            s.map_or(0, |s| s.queue_len),
-            s.map_or(crate::model::Repeat::Off, |s| s.repeat),
-            s.is_some_and(|s| s.shuffle),
-            if s.is_some_and(|s| s.playback.authorized) {
-                "Token accepted for native playback"
-            } else if self.token_stored {
-                "Token saved locally · account unverified"
-            } else {
-                "Music User Token missing"
-            },
-            self.command_key(),
-            self.command_key(),
-            self.binding("focus"),
-            self.binding("help")
-        );
-        if matches!(self.screen, Screen::Search) {
-            let item = self.displayed_track();
-            info = format!(
-                "APPLE MUSIC\n\n{}\n{}\n{}\n{}\n\n{}\n\n{} Actions / open\n{} Back\n{} / {} Pages\n\nStore link:\n{}\n\nChoose Play for native audio",
-                item.map_or("", |t| &t.title),
-                item.map_or("", |t| &t.artist),
-                item.map_or("", |t| &t.album),
-                item.filter(|t| t.duration_ms > 0)
-                    .map(|t| time(t.duration_ms as f64 / 1000.))
-                    .unwrap_or_default(),
-                self.catalog_context,
-                self.binding("select"),
-                self.binding("back"),
-                self.binding("page_back"),
-                self.binding("page"),
-                item.and_then(|t| t.url.as_deref())
-                    .unwrap_or("Select a result")
-            );
-        }
-        scroll::paragraph(info)
-    }
-
     fn catalog_header_height(&self) -> u16 {
         if matches!(self.screen, Screen::Playlists | Screen::Queue)
             && self
@@ -1279,26 +1251,28 @@ impl App {
         }
         if self.catalog_screen() {
             let title = if self.screen == Screen::Queue {
-                format!(
-                    "QUEUE · shuffle {} · repeat {:?} · next #{}\n{} actions · {}/{} pages · {}clear upcoming · u Undo · {}stop",
-                    if self.status.as_ref().is_some_and(|s| s.shuffle) {
-                        "on"
-                    } else {
-                        "off"
-                    },
-                    self.status
-                        .as_ref()
-                        .map_or(crate::model::Repeat::Off, |s| s.repeat),
-                    self.status
-                        .as_ref()
-                        .and_then(|s| s.next_entry_id)
-                        .map_or("—".into(), |id| id.to_string()),
+                let state = self.status.as_ref();
+                let total = state.map_or(self.items.len(), |s| s.queue_len);
+                let mut title = format!(
+                    "QUEUE   {total} {}",
+                    if total == 1 { "track" } else { "tracks" }
+                );
+                if state.is_some_and(|s| s.shuffle) {
+                    title.push_str("   Shuffle");
+                }
+                if let Some(s) = state
+                    && s.repeat != crate::model::Repeat::Off
+                {
+                    title.push_str(&format!("   Repeat {:?}", s.repeat));
+                }
+                title.push_str(&format!(
+                    "\n{} Actions    {} / {} Move    {} Remove    u Undo",
                     self.binding("select"),
-                    self.binding("page_back"),
-                    self.binding("page"),
-                    self.command_key(),
-                    self.command_key()
-                )
+                    self.binding("move_up"),
+                    self.binding("move_down"),
+                    self.binding("remove")
+                ));
+                title
             } else {
                 self.catalog_heading()
             };
@@ -1336,10 +1310,43 @@ impl App {
             } else {
                 title
             };
+            let mut lines = title.lines();
             f.render_widget(
-                Paragraph::new(title).style(Style::default().fg(p.accent).bold()),
+                Line::from(lines.next().unwrap_or_default())
+                    .style(Style::new().fg(p.accent).bold()),
                 header,
             );
+            for (i, line) in lines
+                .enumerate()
+                .take(header.height.saturating_sub(1) as usize)
+            {
+                f.render_widget(
+                    Line::from(line).style(Style::new().fg(p.muted)),
+                    Rect::new(header.x, header.y + 1 + i as u16, header.width, 1),
+                );
+            }
+            if self.use_columns(a) {
+                workspace::columns(
+                    f,
+                    Rect::new(header.x, header.bottom() - 1, header.width, 1),
+                    p,
+                    self,
+                    None,
+                    false,
+                );
+                for (j, i) in range.enumerate() {
+                    workspace::columns(
+                        f,
+                        Rect::new(list.x, list.y + j as u16, list.width, 1),
+                        p,
+                        self,
+                        Some(i),
+                        selected && i == self.selected,
+                    );
+                }
+                scroll::indicator(f, list, first, maximum, p);
+                return;
+            }
             if self.items.is_empty() {
                 scroll::render_text(
                     f,

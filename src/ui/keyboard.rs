@@ -134,6 +134,7 @@ impl App {
                         self.note = "Enter a song, album or artist to search".into();
                         return Ok((false, None));
                     }
+                    self.remember_queue_cursor();
                     if !matches!(self.screen, Screen::Search) {
                         self.screen = Screen::Search;
                     }
@@ -465,13 +466,11 @@ impl App {
             {
                 let from = self.queue_offset + self.selected;
                 req = self.checked_queue_edit(from, Some(from - 1));
-                self.selected = self.selected.saturating_sub(1);
             }
             Some("move_down") if self.screen == Screen::Queue && self.selection_on_page() => {
                 let from = self.queue_offset + self.selected;
                 if self.status.as_ref().is_some_and(|s| from + 1 < s.queue_len) {
                     req = self.checked_queue_edit(from, Some(from + 1));
-                    self.selected = (self.selected + 1).min(self.items.len().saturating_sub(1));
                 }
             }
             Some("page_back" | "page") if self.catalog_screen() => {

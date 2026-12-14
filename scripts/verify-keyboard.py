@@ -56,6 +56,10 @@ with tempfile.TemporaryDirectory(prefix='rustune-keyboard-') as directory:
                 drain(.05)
             check(predicate(),label)
         def nav():
+            for i, label in enumerate(names):
+                tab = "Playing" if label == "Now Playing" else label
+                if f">{i+1} {tab}" in screen.display[0]:
+                    return i
             for line in screen.display:
                 part=line[:20].strip()
                 if part.startswith('> '):
@@ -71,7 +75,7 @@ with tempfile.TemporaryDirectory(prefix='rustune-keyboard-') as directory:
             wait(lambda:nav()==target,'arrows select '+names[target]);send(b'\r')
         wait(lambda:'RUSTUNE' in text(),'player renders')
         check(not token.exists(),'public search starts without saved token')
-        check('/ Search' in text(), 'Search is the initial view')
+        check('SEARCH  songs' in text(), 'Search is the initial view')
         query='Lynyrd Skynyrd Simple Man';send(b'/'+query.encode()+b'\r')
         wait(lambda:' results · ' in screen.display[-1] and 'Simple Man' in text(),'real public song search from player focus')
         page=rpc('browse',{'kind':'search:songs','term':query,'next':None})['data']
@@ -104,10 +108,10 @@ with tempfile.TemporaryDirectory(prefix='rustune-keyboard-') as directory:
         artist_index=next((i for i,t in enumerate(artists) if t['title'].lower()==artist_query.lower()),0);artist=artists[artist_index]
         drain(.5);send(b'\x1b[B'*artist_index+b'\r');wait(lambda:'ARTIST ALBUMS' in text() and ' results · ' in screen.display[-1],'Enter opens artist albums from Apple')
         artist_albums=rpc('browse',{'kind':'open:artists:'+artist['id'],'term':'','next':None})['data']['items'];check(bool(artist_albums),'artist lookup returns public albums')
-        menu(3);wait(lambda:'/ Queue' in text() and song['title'] in text(),'arrows open populated Queue')
-        send(b'\r\r');wait(lambda:'/ Lyrics' in text() and 'PREVIEW' in text(),'queue actions open silent lyrics preview')
+        menu(3);wait(lambda:'QUEUE ' in text() and song['title'] in text(),'arrows open populated Queue')
+        send(b'\r\r');wait(lambda:'LYRICS' in text() and 'PREVIEW' in text(),'queue actions open silent lyrics preview')
         wait(lambda:'LRCLIB' in text(),'lyrics provider produces an attributed outcome')
-        send(b'\x1b[D');wait(lambda:'/ Queue' in text() and song['title'] in text(),'Left restores freshly loaded queue')
+        send(b'\x1b[D');wait(lambda:'QUEUE ' in text() and song['title'] in text(),'Left restores freshly loaded queue')
         menu(6);wait(lambda:'Enter/→ change' in text(),'settings expose arrow-selected actions')
         send(b'\x1b[B\r')
         wait(lambda:'SEARCH HISTORY' in text() and '› '+artist_query in text(),'Settings opens the newest search')
@@ -133,7 +137,7 @@ with tempfile.TemporaryDirectory(prefix='rustune-keyboard-') as directory:
         send(b'\x1b[B\r');wait(lambda:'artwork = false' in config.read_text(),'Enter toggles artwork')
         send(b'\x1b[A'*3+b'\r');wait(lambda:'lyrics = false' in config.read_text(),'Enter toggles lyrics')
         send(b'\x1b[A'*5+b'\rus\r');wait(lambda:status()['catalog_country']=='US','Enter changes catalog country')
-        menu(1);wait(lambda:'/ Library' in text() and 'Music User Token' in text(),'private library explains accepted account token requirement')
+        menu(1);wait(lambda:'LIBRARY' in text() and 'Music User Token' in text(),'private library explains accepted account token requirement')
         menu(6);send(b'\r');wait(lambda:'Paste token' in text(),'settings Enter opens token entry')
         artificial=b'artificial-keyboard-token';send(b'\x1b[200~'+artificial+b'\x1b[201~')
         check(artificial.decode() not in text() and '•••' in text(),'keyboard login paste stays masked')

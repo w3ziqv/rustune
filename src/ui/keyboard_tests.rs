@@ -1571,3 +1571,93 @@ fn update_check_is_modal_and_cannot_intercept_token_input() {
     click_label(&mut app, "Update v0.9.1");
     assert!(app.updater.open);
 }
+
+#[test]
+fn returning_to_queue_finds_entry_even_with_duplicate_songs() {
+    let mut app = App::new(Config::default());
+    let req = app.go(Screen::Queue).unwrap();
+    let row = |id: u64| serde_json::json!({"entry_id":id,"kind":"songs","id":"7","title":"Echo"});
+    app.accept(&req, serde_json::json!({"items":[row(1),row(2),row(3)]}))
+        .unwrap();
+    app.selected = 1;
+    app.go(Screen::Settings);
+    let req = app.go(Screen::Queue).unwrap();
+    app.accept(&req, serde_json::json!({"items":[row(1),row(3),row(2)]}))
+        .unwrap();
+    assert_eq!(app.selected, 2);
+}
+
+#[test]
+fn columns_reserve_time_and_mark_focus_separately_from_the_queue_position() {
+    let mut app = App::new(Config::default());
+    app.viewport = Size::new(142, 38);
+    app.go(Screen::Queue);
+    let status = serde_json::json!({"playback":{}, "queue_len":2,"current":0,"current_entry_id":1,
+    "repeat":"off","shuffle":false,"profile":"balanced","pid":1,"browser_pid":null,
+    "backend":"test","browser_shared":false,"uptime_secs":0,"cache_entries":0,"message":"",
+    "sleep_remaining":null});
+    app.status = Some(serde_json::from_value(status).unwrap());
+    let row = |id: u64| serde_json::json!({"entry_id":id,"kind":"songs","id":"7","title":"海".repeat(90),"artist":"Łódź","duration_ms":199000});
+    app.accept(
+        &app.queue_page(0),
+        serde_json::json!({"items":[row(1),row(2)]}),
+    )
+    .unwrap();
+    app.selected = 1;
+    for width in [80, 100, 129, 130, 142] {
+        app.viewport = Size::new(width, 28);
+        let lines = frame_text(&app);
+        let rows = lines
+            .iter()
+            .filter(|l| l.contains("Łódź") && l.contains("海"))
+            .collect::<Vec<_>>();
+        assert_eq!(rows.len(), 2);
+        assert!(rows[0].contains('◆') && !rows[0].contains('▌'));
+        assert!(rows[1].contains('▌') && rows.iter().all(|l| l.contains("3:19")));
+        assert_eq!(lines[0].contains("4 Queue"), width >= 130);
+    }
+}
+
+#[test]
+fn moving_past_page_boundary_follows_the_entry_on_commit() {
+    let mut app = App::new(Config::default());
+    let status = |revision: u64| {
+        serde_json::from_value::<Status>(serde_json::json!({"playback":{}, "queue_len":26,"current":0,"current_entry_id":1,
+    "queue_revision":revision, "repeat":"off","shuffle":false,"profile":"balanced","pid":1,"browser_pid":null,
+    "backend":"test","browser_shared":false,"uptime_secs":0,"cache_entries":0,"message":"",
+    "sleep_remaining":null})).unwrap()
+    };
+    app.on_status(status(5));
+    let req = app.go(Screen::Queue).unwrap();
+    let rows: Vec<_> = (1..=25)
+        .map(|id| serde_json::json!({"entry_id":id,"kind":"songs","id":"7","title":"Echo"}))
+        .collect();
+    app.accept(&req, serde_json::json!({"items":rows,"revision":5}))
+        .unwrap();
+    app.selected = 24;
+    let (tx, _rx) = mpsc::channel(1);
+    let req = press(&mut app, KeyCode::Char('J')).unwrap();
+    app.dispatch(&tx, req);
+    assert_eq!(app.queue_offset, 0);
+    assert!(matches!(
+        app.on_status(status(6)),
+        Some(Request::QueuePage { offset: 25, .. })
+    ));
+    assert_eq!(app.selected, 0);
+}
+
+#[test]
+fn palette_preview_reuses_the_visible_panel_cover() {
+    let mut app = App::new(Config::default());
+    app.screen = Screen::Search;
+    app.items.push(Track {
+        artwork: Some("https://is1-ssl.mzstatic.com/test.jpg".into()),
+        ..Default::default()
+    });
+    let size = Size::new(134, 36);
+    let before = app.artwork_request(size).unwrap();
+    app.open_themes();
+    app.theme_key(KeyCode::Down);
+    assert!(app.artwork_request(size).as_ref() == Some(&before));
+    assert!(app.artwork_request(Size::new(80, 24)).is_none());
+}

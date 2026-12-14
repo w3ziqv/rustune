@@ -165,10 +165,12 @@ impl App {
     }
 
     pub(super) fn catalog_areas(&self, area: Rect) -> [Rect; 2] {
-        let height = self
-            .catalog_header_height()
+        let height = (self.catalog_header_height() + if self.use_columns(area) { 2 } else { 0 })
             .min(area.height.saturating_sub(1));
-        Layout::vertical([Constraint::Length(height), Constraint::Fill(1)]).areas(area)
+        [
+            Rect::new(area.x, area.y, area.width, height),
+            Rect::new(area.x, area.y + height, area.width, area.height - height),
+        ]
     }
 
     pub(super) fn list_range(&self, height: usize) -> Range<usize> {

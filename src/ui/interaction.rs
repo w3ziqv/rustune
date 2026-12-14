@@ -274,6 +274,7 @@ impl App {
     }
 
     pub(super) fn remember_view(&mut self) {
+        self.remember_queue_cursor();
         if self.back_stack.len() == 8 {
             self.back_stack.remove(0);
         }
@@ -311,6 +312,7 @@ impl App {
         let Some(view) = self.back_stack.pop() else {
             return false;
         };
+        self.remember_queue_cursor();
         self.playlist_target = None;
         self.album_view = view.album_view;
         self.playlist_view = view.playlist_view;
