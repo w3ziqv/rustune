@@ -20,7 +20,7 @@ import tempfile
 
 VERSION = "0.9.0"
 ASSET = f"rustune-v{VERSION}-x86_64-unknown-linux-gnu.tar.gz"
-SHA256 = "a5116a835de3ab4ef59ea28f9f20e9fe74ba847dd433efc138d3bb3ce4f42900"
+SHA256 = "1a524f7ee0212aa86435157751b79015a859aaba8c0073835fdb2b2c696a80a4"
 URL = f"https://github.com/w3ziqv/rustune/releases/download/v{VERSION}/{ASSET}"
 MIN_GLIBC = (2, 39)
 PROGRAMS = ("rustune", "rustune-audio")
