@@ -13,7 +13,7 @@ _raw="https://raw.githubusercontent.com/w3ziqv/rustune/v${pkgver}"
 source=("$url/releases/download/v$pkgver/rustune-v$pkgver-x86_64-unknown-linux-gnu.tar.gz"
         "rustune-$pkgver-LICENSE::$_raw/LICENSE"
         "rustune-$pkgver.service::$_raw/packaging/rustune.service")
-sha256sums=('dd1e8a25f3376c733267cd9a4aa2f85f926ad4f2941936af316ae539b421fe6b'
+sha256sums=('cb572b5dd14be381af3a6ecf13d72bdf975fab35c9f15a1542ec99766ed222cc'
             'cab356e69dbcd1fc6bccaa76a6a9e388f8117b629653093b190bc099f1a75387'
             'c0bfda541651e188653cf1eac19f1943b111c5ff7bed29c9166575a2b17e8592')
 
