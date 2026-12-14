@@ -10,7 +10,7 @@ before switching versions. If you have the local package, check its checksum
 against a trusted copy, then run in its download directory
 
 ```sh
-sudo pacman -U ./rustune-applemusic-bin-0.9.0-2-x86_64.pkg.tar.zst
+sudo pacman -U ./rustune-applemusic-bin-0.9.0-3-x86_64.pkg.tar.zst
 /usr/bin/rustune --version
 /usr/bin/rustune doctor
 /usr/bin/rustune
@@ -22,7 +22,7 @@ Check the service version in `doctor` after starting the new build.
 A compatible helper protocol alone does not establish that the daemon has restarted.
 
 Use `:update` for future releases or repeat `pacman -U` with the new filename.
-For a packaging-only revision such as 0.9.0-1 to 0.9.0-2, use the local
+For a new build such as 0.9.0-2 to 0.9.0-3, use the local
 package command above. A standalone package
 does not register an update repository. This project has not published an AUR
 entry or a pacman repository for this recipe.
