@@ -121,7 +121,12 @@ with tempfile.TemporaryDirectory(prefix='rustune-functional-') as directory:
         wait(lambda:'•••' in text() and '32 characters' in text(),'bracketed paste shows bounded dots and count')
         send(b'\x1b');wait(lambda:'Paste token' not in text(),'Esc cancels token modal')
         check(token.read_text()=='artificial-token-for-isolated-functional-test','cancel preserves existing local token')
-        command('logout');wait(lambda:not token.exists(),'TUI logout removes only isolated local token')
+        command('logout')
+        wait(lambda:'REMOVE SAVED TOKEN?' in text(),'logout requires explicit confirmation')
+        send(b'\r')
+        check(token.exists() and 'REMOVE SAVED TOKEN?' in text(),'Enter cannot remove the token')
+        send(b'Y')
+        wait(lambda:not token.exists(),'confirmed logout removes only isolated local token')
         for w,h in [(40,10),(20,4),(160,48),(142,39)]:
             screen.resize(lines=h,columns=w);fcntl.ioctl(master,termios.TIOCSWINSZ,struct.pack('HHHH',h,w,0,0));tui.send_signal(signal.SIGWINCH);drain(.15);check(tui.poll() is None,f'live resize {w}x{h}')
         send(b'4');wait(lambda:'Fixture Last' in text(),'queue remains usable after resizes')
